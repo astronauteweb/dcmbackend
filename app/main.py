@@ -1,8 +1,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.api import reservations
+from app.routers import bookings, availability
 
-app = FastAPI(title="DouxCeMoman Backend - Réservations")
+app = FastAPI(title="DouxCeMoman Backend - Système de Réservation")
 
 # Autoriser le front en dev (localhost:5173) à accéder à l'API
 app.add_middleware(
@@ -13,4 +13,5 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(reservations.router, prefix="/reservations", tags=["Réservations"])
+app.include_router(bookings.router)
+app.include_router(availability.router)
