@@ -1,0 +1,310 @@
+from datetime import datetime, timedelta
+from typing import List
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+from pydantic import BaseModel
+from app.db import SessionLocal
+from app.models import Service, Booking, BookingStatus, Practitioner
+from app.booking_service import BookingService
+
+router = APIRouter(prefix="/api", tags=["bookings"])
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+# Schemas Pydantic
+class SlotResponse(BaseModel):
+    start_time: str
+    end_time: str
+
+class CreateBookingRequest(BaseModel):
+    service_id: int
+    start_time: str  # ISO format
+    customer_name: str
+    customer_email: str
+    customer_phone: str | None = None
+    notes: str | None = None
+
+class PractitionerInfo(BaseModel):
+    id: int
+    name: str
+
+class BookingResponse(BaseModel):
+    id: int
+    service_id: int
+    start_time: str
+    end_time: str
+    status: str
+    customer_name: str
+    customer_email: str
+    customer_phone: str | None = None
+    notes: str | None = None
+    created_at: str
+    practitioners: List[PractitionerInfo] = []
+
+@router.get("/services", response_model=List[dict])
+def get_services(db: Session = Depends(get_db)):
+    """Récupère la liste des services disponibles."""
+    services = db.query(Service).filter(Service.is_active == True).all()
+    return [
+        {
+            "id": service.id,
+            "name": service.name,
+            "description": service.description,
+            "duration_minutes": service.duration_minutes,
+            "requires_practitioners": service.requires_practitioners,
+            "buffer_before_minutes": service.buffer_before_minutes,
+            "buffer_after_minutes": service.buffer_after_minutes
+        }
+        for service in services
+    ]
+
+@router.get("/slots", response_model=List[SlotResponse])
+def get_available_slots(
+    service_id: int = Query(..., description="ID du service"),
+    date: str = Query(..., description="Date au format YYYY-MM-DD"),
+    db: Session = Depends(get_db)
+):
+    """
+    Récupère les créneaux disponibles pour un service donné sur une date.
+    """
+    try:
+        # Parse la date
+        target_date = datetime.fromisoformat(date)
+        start_of_day = target_date.replace(hour=8, minute=0, second=0, microsecond=0)
+        end_of_day = target_date.replace(hour=18, minute=0, second=0, microsecond=0)
+        
+        # Utiliser le service de réservation
+        booking_service = BookingService(db)
+        slots = booking_service.get_available_slots(service_id, start_of_day, end_of_day)
+        
+        return [SlotResponse(**slot) for slot in slots]
+        
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Format de date invalide. Utilisez YYYY-MM-DD")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erreur lors du calcul des créneaux: {str(e)}")
+
+@router.post("/bookings", response_model=BookingResponse)
+def create_booking(
+    booking_request: CreateBookingRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Crée une nouvelle réservation.
+    """
+    try:
+        # Parse le datetime
+        start_time = datetime.fromisoformat(booking_request.start_time.replace('Z', '+00:00'))
+        
+        # Récupérer le service
+        service = db.query(Service).filter(Service.id == booking_request.service_id).first()
+        if not service:
+            raise HTTPException(status_code=404, detail="Service non trouvé")
+        
+        # Calculer l'heure de fin
+        end_time = start_time + timedelta(minutes=service.duration_minutes)
+        
+        # Assigner les praticiens
+        booking_service = BookingService(db)
+        assigned_practitioners = booking_service.assign_practitioners_for_booking(
+            booking_request.service_id, start_time, end_time
+        )
+        
+        if not assigned_practitioners:
+            raise HTTPException(
+                status_code=409, 
+                detail="Aucun praticien disponible pour ce créneau"
+            )
+        
+        # Créer la réservation
+        new_booking = Booking(
+            service_id=booking_request.service_id,
+            start_datetime=start_time,
+            end_datetime=end_time,
+            status=BookingStatus.CONFIRMED,
+            customer_name=booking_request.customer_name,
+            customer_email=booking_request.customer_email,
+            customer_phone=booking_request.customer_phone,
+            notes=booking_request.notes,
+            created_at=datetime.utcnow()
+        )
+        
+        db.add(new_booking)
+        db.flush()  # Pour obtenir l'ID
+        
+        # Assigner les praticiens
+        practitioners = db.query(Practitioner).filter(
+            Practitioner.id.in_(assigned_practitioners)
+        ).all()
+        new_booking.practitioners = practitioners
+        
+        db.commit()
+        db.refresh(new_booking)
+        
+        return BookingResponse(
+            id=new_booking.id,
+            service_id=new_booking.service_id,
+            start_time=new_booking.start_datetime.isoformat(),
+            end_time=new_booking.end_datetime.isoformat(),
+            status=new_booking.status.value,
+            customer_name=new_booking.customer_name,
+            customer_email=new_booking.customer_email,
+            customer_phone=new_booking.customer_phone,
+            notes=new_booking.notes,
+            created_at=new_booking.created_at.isoformat(),
+            practitioners=[PractitionerInfo(id=p.id, name=p.name) for p in new_booking.practitioners]
+        )
+        
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=f"Format de date invalide: {str(e)}")
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Erreur lors de la création: {str(e)}")
+
+@router.get("/bookings", response_model=List[BookingResponse])
+def get_all_bookings(
+    status: str = Query(None, description="Filtrer par statut (confirmed, canceled, pending_hold)"),
+    practitioner_id: int = Query(None, description="Filtrer par praticien"),
+    date_from: str = Query(None, description="Date de début au format YYYY-MM-DD"),
+    date_to: str = Query(None, description="Date de fin au format YYYY-MM-DD"),
+    db: Session = Depends(get_db)
+):
+    """
+    Récupère la liste des réservations avec filtres optionnels.
+    """
+    query = db.query(Booking)
+    
+    # Filtre par statut
+    if status:
+        try:
+            status_enum = BookingStatus(status.lower())
+            query = query.filter(Booking.status == status_enum)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Statut invalide")
+    
+    # Filtre par praticien
+    if practitioner_id:
+        query = query.join(Booking.practitioners).filter(
+            Practitioner.id == practitioner_id
+        )
+    
+    # Filtre par période
+    if date_from:
+        try:
+            start_date = datetime.fromisoformat(date_from)
+            query = query.filter(Booking.start_datetime >= start_date)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Format date_from invalide")
+    
+    if date_to:
+        try:
+            end_date = datetime.fromisoformat(date_to).replace(hour=23, minute=59, second=59)
+            query = query.filter(Booking.start_datetime <= end_date)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Format date_to invalide")
+    
+    bookings = query.order_by(Booking.start_datetime.desc()).all()
+    
+    return [
+        BookingResponse(
+            id=booking.id,
+            service_id=booking.service_id,
+            start_time=booking.start_datetime.isoformat(),
+            end_time=booking.end_datetime.isoformat(),
+            status=booking.status.value,
+            customer_name=booking.customer_name,
+            customer_email=booking.customer_email,
+            customer_phone=booking.customer_phone,
+            notes=booking.notes,
+            created_at=booking.created_at.isoformat(),
+            practitioners=[PractitionerInfo(id=p.id, name=p.name) for p in booking.practitioners]
+        )
+        for booking in bookings
+    ]
+
+@router.get("/bookings/{booking_id}", response_model=BookingResponse)
+def get_booking_by_id(
+    booking_id: int,
+    db: Session = Depends(get_db)
+):
+    """
+    Récupère une réservation spécifique par son ID.
+    """
+    booking = db.query(Booking).filter(Booking.id == booking_id).first()
+    if not booking:
+        raise HTTPException(status_code=404, detail="Réservation non trouvée")
+    
+    return BookingResponse(
+        id=booking.id,
+        service_id=booking.service_id,
+        start_time=booking.start_datetime.isoformat(),
+        end_time=booking.end_datetime.isoformat(),
+        status=booking.status.value,
+        customer_name=booking.customer_name,
+        customer_email=booking.customer_email,
+        customer_phone=booking.customer_phone,
+        notes=booking.notes,
+        created_at=booking.created_at.isoformat(),
+        practitioners=[PractitionerInfo(id=p.id, name=p.name) for p in booking.practitioners]
+    )
+
+@router.get("/practitioners", response_model=List[dict])
+def get_practitioners(db: Session = Depends(get_db)):
+    """Récupère la liste des praticiens."""
+    practitioners = db.query(Practitioner).filter(Practitioner.is_active == True).all()
+    return [
+        {
+            "id": practitioner.id,
+            "name": practitioner.name,
+            "email": practitioner.email,
+            "is_active": practitioner.is_active,
+            "calendar_color": practitioner.calendar_color
+        }
+        for practitioner in practitioners
+    ]
+
+@router.delete("/bookings/{booking_id}")
+def delete_booking(
+    booking_id: int,
+    db: Session = Depends(get_db)
+):
+    """
+    Supprime complètement une réservation de la base de données.
+    """
+    booking = db.query(Booking).filter(Booking.id == booking_id).first()
+    if not booking:
+        raise HTTPException(status_code=404, detail="Réservation non trouvée")
+    
+    # Supprimer les relations avec les praticiens
+    booking.practitioners.clear()
+    
+    # Supprimer le booking
+    db.delete(booking)
+    db.commit()
+    
+    return {"message": "Réservation supprimée avec succès"}
+
+@router.patch("/bookings/{booking_id}/cancel")
+def cancel_booking(
+    booking_id: int,
+    db: Session = Depends(get_db)
+):
+    """
+    Annule une réservation (change le statut à CANCELED).
+    """
+    booking = db.query(Booking).filter(Booking.id == booking_id).first()
+    if not booking:
+        raise HTTPException(status_code=404, detail="Réservation non trouvée")
+    
+    if booking.status == BookingStatus.CANCELED:
+        raise HTTPException(status_code=400, detail="Réservation déjà annulée")
+    
+    booking.status = BookingStatus.CANCELED
+    db.commit()
+    
+    return {"message": "Réservation annulée avec succès"}
