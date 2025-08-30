@@ -64,6 +64,37 @@ curl -X POST "http://localhost:8000/api/bookings" \
   }'
 ```
 
+### 7. Créer des disponibilités hebdomadaires en masse
+```bash
+curl -X POST "http://localhost:8000/api/practitioners/availability/weekly" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "practitioner_id": 1,
+    "days_of_week": ["monday", "tuesday", "wednesday", "thursday", "friday"],
+    "time_slots": [
+      {"start_time": "09:00", "end_time": "12:00"},
+      {"start_time": "14:00", "end_time": "17:00"}
+    ],
+    "start_date": "2024-09-01",
+    "end_date": "2024-11-30"
+  }'
+```
+
+### 8. Créer des disponibilités mensuelles en masse
+```bash
+curl -X POST "http://localhost:8000/api/practitioners/availability/monthly" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "practitioner_id": 1,
+    "days_of_month": [1, 15, 30],
+    "time_slots": [
+      {"start_time": "10:00", "end_time": "16:00"}
+    ],
+    "start_date": "2024-09-01",
+    "end_date": "2024-12-31"
+  }'
+```
+
 ## 🔧 Tests PowerShell (Windows)
 
 ### Créer une disponibilité
@@ -108,6 +139,47 @@ Invoke-RestMethod -Uri "http://localhost:8000/api/bookings/1" -Method GET
 ### Récupérer la liste des praticiens
 ```powershell
 Invoke-RestMethod -Uri "http://localhost:8000/api/practitioners" -Method GET
+```
+
+### Créer des disponibilités hebdomadaires en masse
+```powershell
+$weeklyBody = @{
+    practitioner_id = 1
+    days_of_week = @("monday", "tuesday", "wednesday", "thursday", "friday")
+    time_slots = @(
+        @{ start_time = "09:00"; end_time = "12:00" },
+        @{ start_time = "14:00"; end_time = "17:00" }
+    )
+    start_date = "2024-09-01"
+    end_date = "2024-11-30"
+} | ConvertTo-Json -Depth 3
+
+Invoke-RestMethod -Uri "http://localhost:8000/api/practitioners/availability/weekly" -Method POST -Body $weeklyBody -ContentType "application/json"
+```
+
+### Créer des disponibilités mensuelles en masse
+```powershell
+$monthlyBody = @{
+    practitioner_id = 1
+    days_of_month = @(1, 15, 30)
+    time_slots = @(
+        @{ start_time = "10:00"; end_time = "16:00" }
+    )
+    start_date = "2024-09-01"
+    end_date = "2024-12-31"
+} | ConvertTo-Json -Depth 3
+
+Invoke-RestMethod -Uri "http://localhost:8000/api/practitioners/availability/monthly" -Method POST -Body $monthlyBody -ContentType "application/json"
+```
+
+### Récupérer toutes les disponibilités d'un praticien
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8000/api/practitioners/1/availability/all" -Method GET
+```
+
+### Récupérer les disponibilités pour une date spécifique
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8000/api/practitioners/1/availability?date=2024-09-15" -Method GET
 ```
 
 ## 🌐 Interface web FastAPI

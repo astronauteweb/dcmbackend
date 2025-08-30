@@ -78,9 +78,10 @@ def create_real_prestations():
                 "name": "Massage prénatal duo",
                 "description": "Séance de massage pour 2 futures mamans",
                 "price": 115,
-                "duration_minutes": 60,
+                "duration_minutes": 90,
                 "service_type": "massage",
                 "sessions_count": 1,
+                "requires_practitioners": 2,
                 "is_active": True
             },
             
