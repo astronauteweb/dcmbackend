@@ -1,6 +1,7 @@
-from pydantic import BaseModel, EmailStr
-from datetime import datetime
-from typing import Optional, List
+from pydantic import BaseModel, EmailStr, validator
+from datetime import datetime, date, time
+from typing import Optional, List, Union
+from enum import Enum
 
 # Service Category Schemas
 class ServiceCategoryBase(BaseModel):
@@ -44,6 +45,36 @@ class ServiceOut(ServiceBase):
         from_attributes = True
 
 # Booking Schemas
+class CreateBookingRequest(BaseModel):
+    service_id: int
+    start_time: str  # ISO format
+    customer_name: str
+    customer_email: str
+    customer_phone: Optional[str] = None
+    notes: Optional[str] = None
+
+class PractitionerInfo(BaseModel):
+    id: int
+    name: str
+
+class BookingResponse(BaseModel):
+    id: int
+    service_id: int
+    start_time: str
+    end_time: str
+    status: str
+    customer_name: str
+    customer_email: str
+    customer_phone: Optional[str] = None
+    notes: Optional[str] = None
+    created_at: str
+    practitioners: List[PractitionerInfo] = []
+
+class SlotResponse(BaseModel):
+    start_time: str
+    end_time: str
+
+# Legacy booking schemas for compatibility
 class BookingRequest(BaseModel):
     service_id: int
     start_datetime: datetime
@@ -85,3 +116,69 @@ class ReservationOut(ReservationBase):
     id: int
     class Config:
         from_attributes = True
+
+# Availability Schemas
+class DayOfWeek(str, Enum):
+    MONDAY = "monday"
+    TUESDAY = "tuesday"
+    WEDNESDAY = "wednesday"
+    THURSDAY = "thursday"
+    FRIDAY = "friday"
+    SATURDAY = "saturday"
+    SUNDAY = "sunday"
+
+class TimeSlot(BaseModel):
+    start_time: time
+    end_time: time
+
+class WeeklyAvailabilityCreate(BaseModel):
+    practitioner_id: int
+    days_of_week: List[DayOfWeek]
+    time_slots: List[TimeSlot]
+    start_date: date
+    end_date: Optional[date] = None  # Si None, récurrence infinie
+    
+    @validator('time_slots')
+    def validate_time_slots(cls, v):
+        for slot in v:
+            if slot.start_time >= slot.end_time:
+                raise ValueError('start_time must be before end_time')
+        return v
+
+class MonthlyAvailabilityCreate(BaseModel):
+    practitioner_id: int
+    days_of_month: List[int]  # 1-31
+    time_slots: List[TimeSlot]
+    start_date: date
+    end_date: Optional[date] = None
+    
+    @validator('days_of_month')
+    def validate_days_of_month(cls, v):
+        for day in v:
+            if day < 1 or day > 31:
+                raise ValueError('days_of_month must be between 1 and 31')
+        return v
+    
+    @validator('time_slots')
+    def validate_time_slots(cls, v):
+        for slot in v:
+            if slot.start_time >= slot.end_time:
+                raise ValueError('start_time must be before end_time')
+        return v
+
+class AvailabilityOut(BaseModel):
+    id: int
+    practitioner_id: int
+    start_datetime: datetime
+    end_datetime: datetime
+    type: str
+    is_recurring: bool
+    recurrence_pattern: Optional[str] = None
+    
+    class Config:
+        from_attributes = True
+
+class AvailabilityBulkResponse(BaseModel):
+    created_count: int
+    availabilities: List[AvailabilityOut]
+    message: str

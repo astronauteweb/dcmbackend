@@ -116,21 +116,29 @@ class AvailabilityService:
         if exceptions:
             return exceptions
         
-        # 2. Récupérer les disponibilités récurrentes
+        # 2. Récupérer les disponibilités récurrentes UNIQUES par pattern
         recurring_availabilities = self.db.query(Availability).filter(
             Availability.practitioner_id == practitioner_id,
             Availability.is_recurring == True,
             Availability.type == AvailabilityType.OPEN
         ).all()
         
-        # 3. Vérifier si une récurrence s'applique à cette date
+        # 3. Déduplication des patterns pour éviter les répétitions
+        seen_patterns = set()
+        unique_recurring = []
+        for avail in recurring_availabilities:
+            if avail.recurrence_pattern and avail.recurrence_pattern not in seen_patterns:
+                seen_patterns.add(avail.recurrence_pattern)
+                unique_recurring.append(avail)
+        
+        # 4. Vérifier si une récurrence s'applique à cette date
         target_weekday = target_date.weekday()
         
-        for recurring in recurring_availabilities:
+        for recurring in unique_recurring:
             if recurring.recurrence_pattern:
                 pattern = json.loads(recurring.recurrence_pattern)
                 
-                # Vérifier si le jour de la semaine correspond
+                # Support ancien format (single day_of_week)
                 if pattern.get("day_of_week") == target_weekday:
                     # Vérifier si la date est après effective_from
                     effective_from = datetime.fromisoformat(pattern["effective_from"]).date()
@@ -151,6 +159,76 @@ class AvailabilityService:
                             recurrence_pattern=recurring.recurrence_pattern
                         )
                         effective_availabilities.append(virtual_availability)
+                
+                # Support nouveau format (bulk creation avec days_of_week array)
+                elif pattern.get("type") == "weekly" and "days_of_week" in pattern:
+                    days_of_week_names = pattern.get("days_of_week", [])
+                    time_slots = pattern.get("time_slots", [])
+                    
+                    # Convertir les noms de jours en numéros (monday=0, tuesday=1, etc.)
+                    day_name_to_number = {
+                        "monday": 0, "tuesday": 1, "wednesday": 2, 
+                        "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6
+                    }
+                    days_of_week_numbers = [day_name_to_number.get(day.lower()) for day in days_of_week_names if day.lower() in day_name_to_number]
+                    
+                    # Vérifier si la date cible correspond à un jour de la semaine
+                    if target_weekday in days_of_week_numbers:
+                        # Créer des availabilities virtuelles pour chaque time_slot
+                        for time_slot in time_slots:
+                            # Support des deux formats de clés
+                            start_time_str = time_slot.get("start_time") or time_slot.get("start", "09:00")
+                            end_time_str = time_slot.get("end_time") or time_slot.get("end", "17:00")
+                            
+                            # Gérer le format HH:MM:SS en enlevant les secondes si présentes
+                            if start_time_str.count(':') == 2:
+                                start_time_str = ':'.join(start_time_str.split(':')[:2])
+                            if end_time_str.count(':') == 2:
+                                end_time_str = ':'.join(end_time_str.split(':')[:2])
+                            
+                            start_time = datetime.strptime(start_time_str, "%H:%M").time()
+                            end_time = datetime.strptime(end_time_str, "%H:%M").time()
+                            
+                            virtual_availability = Availability(
+                                practitioner_id=practitioner_id,
+                                start_datetime=datetime.combine(target_date, start_time),
+                                end_datetime=datetime.combine(target_date, end_time),
+                                type=AvailabilityType.OPEN,
+                                is_recurring=True,
+                                recurrence_pattern=recurring.recurrence_pattern
+                            )
+                            effective_availabilities.append(virtual_availability)
+                
+                # Support format mensuel
+                elif pattern.get("type") == "monthly" and "days_of_month" in pattern:
+                    days_of_month = pattern.get("days_of_month", [])
+                    time_slots = pattern.get("time_slots", [])
+                    start_date = datetime.fromisoformat(pattern["start_date"]).date()
+                    end_date_str = pattern.get("end_date")
+                    end_date = datetime.fromisoformat(end_date_str).date() if end_date_str else None
+                    
+                    # Vérifier si la date cible est dans la plage et correspond à un jour du mois
+                    if (target_date >= start_date and 
+                        (end_date is None or target_date <= end_date) and
+                        target_date.day in days_of_month):
+                        
+                        # Créer des availabilities virtuelles pour chaque time_slot
+                        for time_slot in time_slots:
+                            virtual_availability = Availability(
+                                practitioner_id=practitioner_id,
+                                start_datetime=datetime.combine(
+                                    target_date, 
+                                    datetime.strptime(time_slot["start_time"], "%H:%M").time()
+                                ),
+                                end_datetime=datetime.combine(
+                                    target_date,
+                                    datetime.strptime(time_slot["end_time"], "%H:%M").time()
+                                ),
+                                type=AvailabilityType.OPEN,
+                                is_recurring=True,
+                                recurrence_pattern=recurring.recurrence_pattern
+                            )
+                            effective_availabilities.append(virtual_availability)
         
         return effective_availabilities
     

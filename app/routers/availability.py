@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field
 from app.db import SessionLocal
 from app.models import Practitioner, Availability, AvailabilityType
 from app.availability_service import AvailabilityService
+from app.schemas import WeeklyAvailabilityCreate, MonthlyAvailabilityCreate, AvailabilityBulkResponse, AvailabilityOut
+from app.utils.availability import generate_weekly_availabilities, generate_monthly_availabilities, merge_overlapping_slots
 
 router = APIRouter(prefix="/api/practitioners", tags=["availability"])
 
@@ -290,3 +292,162 @@ def get_practitioner_info(
         "is_active": practitioner.is_active,
         "calendar_color": practitioner.calendar_color
     }
+
+# Nouveaux endpoints pour création en masse
+@router.post("/availability/weekly", response_model=AvailabilityBulkResponse)
+def create_weekly_availabilities_bulk(
+    request: WeeklyAvailabilityCreate,
+    db: Session = Depends(get_db)
+):
+    """
+    Crée des disponibilités récurrentes hebdomadaires en masse.
+    
+    Exemple de payload:
+    {
+        "practitioner_id": 1,
+        "days_of_week": ["monday", "tuesday", "wednesday"],
+        "time_slots": [
+            {"start_time": "09:00", "end_time": "12:00"},
+            {"start_time": "14:00", "end_time": "17:00"}
+        ],
+        "start_date": "2024-01-01",
+        "end_date": "2024-03-31"
+    }
+    """
+    # Vérifier que le praticien existe
+    practitioner = db.query(Practitioner).filter(Practitioner.id == request.practitioner_id).first()
+    if not practitioner:
+        raise HTTPException(status_code=404, detail="Praticien non trouvé")
+    
+    try:
+        # Générer les disponibilités
+        availability_data = generate_weekly_availabilities(
+            practitioner_id=request.practitioner_id,
+            days_of_week=request.days_of_week,
+            time_slots=request.time_slots,
+            start_date=request.start_date,
+            end_date=request.end_date
+        )
+        
+        # Fusionner les créneaux qui se chevauchent
+        merged_data = merge_overlapping_slots(availability_data)
+        
+        # Créer les disponibilités en base
+        created_availabilities = []
+        for data in merged_data:
+            availability = Availability(
+                practitioner_id=data["practitioner_id"],
+                start_datetime=data["start_datetime"],
+                end_datetime=data["end_datetime"],
+                type=AvailabilityType.OPEN,
+                is_recurring=data["is_recurring"],
+                recurrence_pattern=data["recurrence_pattern"]
+            )
+            db.add(availability)
+            created_availabilities.append(availability)
+        
+        db.commit()
+        
+        # Refresh pour obtenir les IDs
+        for availability in created_availabilities:
+            db.refresh(availability)
+        
+        return AvailabilityBulkResponse(
+            created_count=len(created_availabilities),
+            availabilities=[
+                AvailabilityOut(
+                    id=avail.id,
+                    practitioner_id=avail.practitioner_id,
+                    start_datetime=avail.start_datetime,
+                    end_datetime=avail.end_datetime,
+                    type=avail.type.value,
+                    is_recurring=avail.is_recurring,
+                    recurrence_pattern=avail.recurrence_pattern
+                )
+                for avail in created_availabilities[:10]  # Limiter à 10 pour la réponse
+            ],
+            message=f"Créé {len(created_availabilities)} créneaux de disponibilité hebdomadaires"
+        )
+        
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Erreur lors de la création: {str(e)}")
+
+@router.post("/availability/monthly", response_model=AvailabilityBulkResponse)
+def create_monthly_availabilities_bulk(
+    request: MonthlyAvailabilityCreate,
+    db: Session = Depends(get_db)
+):
+    """
+    Crée des disponibilités récurrentes mensuelles en masse.
+    
+    Exemple de payload:
+    {
+        "practitioner_id": 1,
+        "days_of_month": [1, 15, 30],
+        "time_slots": [
+            {"start_time": "09:00", "end_time": "12:00"},
+            {"start_time": "14:00", "end_time": "17:00"}
+        ],
+        "start_date": "2024-01-01",
+        "end_date": "2024-12-31"
+    }
+    """
+    # Vérifier que le praticien existe
+    practitioner = db.query(Practitioner).filter(Practitioner.id == request.practitioner_id).first()
+    if not practitioner:
+        raise HTTPException(status_code=404, detail="Praticien non trouvé")
+    
+    try:
+        # Générer les disponibilités
+        availability_data = generate_monthly_availabilities(
+            practitioner_id=request.practitioner_id,
+            days_of_month=request.days_of_month,
+            time_slots=request.time_slots,
+            start_date=request.start_date,
+            end_date=request.end_date
+        )
+        
+        # Fusionner les créneaux qui se chevauchent
+        merged_data = merge_overlapping_slots(availability_data)
+        
+        # Créer les disponibilités en base
+        created_availabilities = []
+        for data in merged_data:
+            availability = Availability(
+                practitioner_id=data["practitioner_id"],
+                start_datetime=data["start_datetime"],
+                end_datetime=data["end_datetime"],
+                type=AvailabilityType.OPEN,
+                is_recurring=data["is_recurring"],
+                recurrence_pattern=data["recurrence_pattern"]
+            )
+            db.add(availability)
+            created_availabilities.append(availability)
+        
+        db.commit()
+        
+        # Refresh pour obtenir les IDs
+        for availability in created_availabilities:
+            db.refresh(availability)
+        
+        return AvailabilityBulkResponse(
+            created_count=len(created_availabilities),
+            availabilities=[
+                AvailabilityOut(
+                    id=avail.id,
+                    practitioner_id=avail.practitioner_id,
+                    start_datetime=avail.start_datetime,
+                    end_datetime=avail.end_datetime,
+                    type=avail.type.value,
+                    is_recurring=avail.is_recurring,
+                    recurrence_pattern=avail.recurrence_pattern
+                )
+                for avail in created_availabilities[:10]  # Limiter à 10 pour la réponse
+            ],
+            message=f"Créé {len(created_availabilities)} créneaux de disponibilité mensuelles"
+        )
+        
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Erreur lors de la création: {str(e)}")

@@ -1,50 +1,15 @@
-from datetime import datetime, timedelta
-from typing import List
+from datetime import datetime, timedelta, timezone
+from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
-from app.db import SessionLocal
+from app.database import get_db
 from app.models import Service, Booking, BookingStatus, Practitioner
 from app.booking_service import BookingService
+from app.schemas import CreateBookingRequest, BookingResponse, SlotResponse, PractitionerInfo
 
 router = APIRouter(prefix="/api", tags=["bookings"])
 
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
-
-# Schemas Pydantic
-class SlotResponse(BaseModel):
-    start_time: str
-    end_time: str
-
-class CreateBookingRequest(BaseModel):
-    service_id: int
-    start_time: str  # ISO format
-    customer_name: str
-    customer_email: str
-    customer_phone: str | None = None
-    notes: str | None = None
-
-class PractitionerInfo(BaseModel):
-    id: int
-    name: str
-
-class BookingResponse(BaseModel):
-    id: int
-    service_id: int
-    start_time: str
-    end_time: str
-    status: str
-    customer_name: str
-    customer_email: str
-    customer_phone: str | None = None
-    notes: str | None = None
-    created_at: str
-    practitioners: List[PractitionerInfo] = []
 
 @router.get("/services", response_model=List[dict])
 def get_services(db: Session = Depends(get_db)):
@@ -98,8 +63,10 @@ def create_booking(
     Crée une nouvelle réservation.
     """
     try:
-        # Parse le datetime
+        # Parse le datetime et convertir en UTC naive
         start_time = datetime.fromisoformat(booking_request.start_time.replace('Z', '+00:00'))
+        if start_time.tzinfo is not None:
+            start_time = start_time.replace(tzinfo=None)  # Convertir en naive datetime
         
         # Récupérer le service
         service = db.query(Service).filter(Service.id == booking_request.service_id).first()
