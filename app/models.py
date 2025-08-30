@@ -29,10 +29,24 @@ class Practitioner(Base):
     time_offs = relationship("TimeOff", back_populates="practitioner")
     bookings = relationship("Booking", secondary="booking_practitioners", back_populates="practitioners")
 
+class ServiceCategory(Base):
+    __tablename__ = "service_categories"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False, unique=True)
+    slug = Column(String, nullable=False, unique=True)  # prenatal, postnatal, bebe, spa, pack
+    description = Column(Text, nullable=True)
+    is_active = Column(Boolean, default=True)
+    display_order = Column(Integer, default=0)
+    
+    # Relations
+    services = relationship("Service", back_populates="category")
+
 class Service(Base):
     __tablename__ = "services"
     
     id = Column(Integer, primary_key=True, index=True)
+    category_id = Column(Integer, ForeignKey("service_categories.id"), nullable=False)
     name = Column(String, nullable=False)
     description = Column(Text, nullable=True)
     duration_minutes = Column(Integer, nullable=False)
@@ -40,8 +54,12 @@ class Service(Base):
     buffer_before_minutes = Column(Integer, default=0)
     buffer_after_minutes = Column(Integer, default=0)
     is_active = Column(Boolean, default=True)
+    price = Column(Integer, nullable=True)  # Prix en centimes
+    service_type = Column(String, nullable=True)  # individual, duo, group
+    sessions_count = Column(Integer, default=1)  # Pour les packs/cycles
     
     # Relations
+    category = relationship("ServiceCategory", back_populates="services")
     bookings = relationship("Booking", back_populates="service")
 
 class Availability(Base):

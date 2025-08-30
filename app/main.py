@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import bookings, availability
+from app.routers import bookings, availability, services
 
 app = FastAPI(title="DouxCeMoman Backend - Système de Réservation")
 
@@ -15,3 +15,4 @@ app.add_middleware(
 
 app.include_router(bookings.router)
 app.include_router(availability.router)
+app.include_router(services.router)
