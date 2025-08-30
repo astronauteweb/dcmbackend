@@ -17,7 +17,7 @@ class ServiceCategoryOut(ServiceCategoryBase):
     id: int
     
     class Config:
-        orm_mode = True
+        from_attributes = True
 
 # Service Schemas
 class ServiceBase(BaseModel):
@@ -41,7 +41,7 @@ class ServiceOut(ServiceBase):
     category: ServiceCategoryOut
     
     class Config:
-        orm_mode = True
+        from_attributes = True
 
 # Booking Schemas
 class BookingRequest(BaseModel):
@@ -65,7 +65,7 @@ class BookingOut(BaseModel):
     created_at: datetime
     
     class Config:
-        orm_mode = True
+        from_attributes = True
 
 # Legacy schemas for compatibility
 class ReservationBase(BaseModel):
@@ -84,4 +84,4 @@ class ReservationUpdate(ReservationBase):
 class ReservationOut(ReservationBase):
     id: int
     class Config:
-        orm_mode = True
+        from_attributes = True

@@ -1,7 +1,8 @@
 fastapi
 uvicorn[standard]
 sqlalchemy
-pydantic
+pydantic[email]
 python-dotenv
 pytest
 httpx
+alembic
