@@ -67,13 +67,7 @@ def create_booking(
     logger = logging.getLogger(__name__)
     
     try:
-        # Log du JSON complet envoyé par le frontend
-        request_dict = booking_request.dict()
-        print(f"=== JSON REÇU DU FRONTEND ===")
-        print(json.dumps(request_dict, indent=2, ensure_ascii=False))
-        print(f"=== FIN JSON ===")
-        logger.info(f"JSON reçu du frontend: {json.dumps(request_dict, indent=2, ensure_ascii=False)}")
-        logger.info(f"Service ID: {booking_request.service_id}, Start: {booking_request.start_time}")
+        logger.info(f"Booking request - Service ID: {booking_request.service_id}, Start: {booking_request.start_time}")
         # Parse le datetime et convertir en UTC naive
         start_time = datetime.fromisoformat(booking_request.start_time.replace('Z', '+00:00'))
         if start_time.tzinfo is not None:
@@ -86,29 +80,16 @@ def create_booking(
         
         # Calculer l'heure de fin
         end_time = start_time + timedelta(minutes=service.duration_minutes)
-        print(f"Créneau demandé: {start_time} -> {end_time}")
         
         # Assigner les praticiens
         booking_service = BookingService(db)
-        print(f"Test assignation pour service {booking_request.service_id}")
         assigned_practitioners = booking_service.assign_practitioners_for_booking(
             booking_request.service_id, start_time, end_time
         )
         
-        print(f"Praticiens assignés: {assigned_practitioners}")
         
         if not assigned_practitioners:
-            print("❌ AUCUN PRATICIEN ASSIGNÉ - DÉTAILS:")
-            # Debug des disponibilités
-            from app.availability_service import AvailabilityService
-            availability_service = AvailabilityService(db)
-            practitioners = db.query(Practitioner).filter(Practitioner.is_active == True).all()
-            for p in practitioners:
-                effective = availability_service.get_effective_availability_for_date(p.id, start_time.date())
-                print(f"  {p.name}: {len(effective)} disponibilités")
-                for avail in effective:
-                    covers = avail.start_datetime <= start_time and avail.end_datetime >= end_time
-                    print(f"    {avail.start_datetime.strftime('%H:%M')}-{avail.end_datetime.strftime('%H:%M')}: {'✅' if covers else '❌'}")
+            logger.warning(f"Aucun praticien disponible pour le créneau {start_time} - {end_time}")
             
             raise HTTPException(
                 status_code=409, 

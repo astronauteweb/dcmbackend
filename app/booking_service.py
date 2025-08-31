@@ -54,15 +54,15 @@ class BookingService:
             buffer_end = slot_end + timedelta(minutes=service.buffer_after_minutes)
             
             if service.requires_practitioners == 1:
-                # Service solo - au moins un praticien disponible
-                if self._is_slot_available_for_solo(buffer_start, buffer_end, practitioners):
+                # Service solo - vérifier disponibilité du créneau principal + buffers
+                if self._is_slot_available_for_solo_with_buffers(slot_start, slot_end, buffer_start, buffer_end, practitioners):
                     available_slots.append({
                         "start_time": slot_start.isoformat(),
                         "end_time": slot_end.isoformat()
                     })
             else:
-                # Service joint - les 2 praticiens doivent être disponibles
-                if self._is_slot_available_for_joint(buffer_start, buffer_end, practitioners):
+                # Service joint - vérifier disponibilité du créneau principal + buffers
+                if self._is_slot_available_for_joint_with_buffers(slot_start, slot_end, buffer_start, buffer_end, practitioners):
                     available_slots.append({
                         "start_time": slot_start.isoformat(),
                         "end_time": slot_end.isoformat()
@@ -72,15 +72,32 @@ class BookingService:
         
         return available_slots
     
-    def _is_slot_available_for_solo(
-        self, 
-        buffer_start: datetime, 
-        buffer_end: datetime, 
+    def _is_slot_available_for_solo_with_buffers(
+        self,
+        slot_start: datetime,
+        slot_end: datetime,
+        buffer_start: datetime,
+        buffer_end: datetime,
         practitioners: List[Practitioner]
     ) -> bool:
-        """Vérifie si au moins un praticien est disponible pour le créneau."""
+        """Vérifie si au moins un praticien est disponible pour un service solo avec buffers."""
         for practitioner in practitioners:
-            if self._is_practitioner_available(practitioner.id, buffer_start, buffer_end):
+            # Vérifier que le créneau PRINCIPAL est dans les disponibilités
+            if self._is_practitioner_available_for_main_slot(practitioner.id, slot_start, slot_end):
+                # Vérifier que les BUFFERS n'ont pas de conflits avec d'autres réservations
+                if self._has_no_booking_conflicts(practitioner.id, buffer_start, buffer_end):
+                    return True
+        return False
+    
+    def _is_slot_available_for_solo(
+        self, 
+        start_time: datetime, 
+        end_time: datetime, 
+        practitioners: List[Practitioner]
+    ) -> bool:
+        """Vérifie si au moins un praticien est disponible pour un service solo."""
+        for practitioner in practitioners:
+            if self._is_practitioner_available(practitioner.id, start_time, end_time):
                 return True
         return False
     
@@ -115,23 +132,18 @@ class BookingService:
             practitioner_id, start_time.date()
         )
         
-        # Debug: Afficher les disponibilités trouvées
-        print(f"    Disponibilités effectives pour praticien {practitioner_id}:")
-        for avail in effective_availabilities:
-            print(f"      {avail.start_datetime.strftime('%H:%M')}-{avail.end_datetime.strftime('%H:%M')}: {avail.type}")
         
-        # Vérifier qu'il y a au moins une disponibilité OPEN qui couvre le créneau
+        # Vérifier qu'il y a au moins une disponibilité OPEN qui couvre le créneau PRINCIPAL (sans buffers)
         has_open_availability = False
         for avail in effective_availabilities:
             if avail.type == AvailabilityType.OPEN:
-                # Vérification de couverture : le créneau doit être entièrement dans la disponibilité
+                # Vérification de couverture : le créneau PRINCIPAL doit être entièrement dans la disponibilité
+                # On ne vérifie PAS les buffers ici - ils servent juste à éviter les chevauchements
                 covers_start = avail.start_datetime <= start_time
                 covers_end = avail.end_datetime >= end_time
-                print(f"      Couverture {avail.start_datetime.strftime('%H:%M')}-{avail.end_datetime.strftime('%H:%M')}: début={covers_start}, fin={covers_end}")
                 
                 if covers_start and covers_end:
                     has_open_availability = True
-                    print(f"      ✅ Créneau couvert par {avail.start_datetime.strftime('%H:%M')}-{avail.end_datetime.strftime('%H:%M')}")
                     break
         
         if not has_open_availability:
@@ -166,6 +178,90 @@ class BookingService:
         if booking_conflict:
             return False
         
+        return True
+    
+    def _is_practitioner_available_for_main_slot(
+        self, 
+        practitioner_id: int, 
+        slot_start: datetime, 
+        slot_end: datetime
+    ) -> bool:
+        """Vérifie si un praticien est disponible pour le créneau principal (sans buffers)."""
+        
+        # 1. Vérifier les disponibilités effectives
+        from app.availability_service import AvailabilityService
+        availability_service = AvailabilityService(self.db)
+        
+        effective_availabilities = availability_service.get_effective_availability_for_date(
+            practitioner_id, slot_start.date()
+        )
+        
+        # Vérifier qu'il y a au moins une disponibilité OPEN qui couvre le créneau PRINCIPAL
+        has_open_availability = False
+        for avail in effective_availabilities:
+            if avail.type == AvailabilityType.OPEN:
+                covers_start = avail.start_datetime <= slot_start
+                covers_end = avail.end_datetime >= slot_end
+                
+                if covers_start and covers_end:
+                    has_open_availability = True
+                    break
+        
+        if not has_open_availability:
+            return False
+        
+        # 2. Vérifier les congés/absences sur le créneau principal
+        time_off_conflict = self.db.query(TimeOff).filter(
+            TimeOff.practitioner_id == practitioner_id,
+            or_(
+                and_(TimeOff.start_datetime <= slot_start, TimeOff.end_datetime > slot_start),
+                and_(TimeOff.start_datetime < slot_end, TimeOff.end_datetime >= slot_end),
+                and_(TimeOff.start_datetime >= slot_start, TimeOff.end_datetime <= slot_end)
+            )
+        ).first()
+        
+        return time_off_conflict is None
+    
+    def _has_no_booking_conflicts(
+        self, 
+        practitioner_id: int, 
+        buffer_start: datetime, 
+        buffer_end: datetime
+    ) -> bool:
+        """Vérifie qu'il n'y a pas de conflits de réservation sur la période avec buffers."""
+        
+        booking_conflict = self.db.query(Booking).join(
+            Booking.practitioners
+        ).filter(
+            Practitioner.id == practitioner_id,
+            Booking.status.in_([BookingStatus.CONFIRMED, BookingStatus.PENDING_HOLD]),
+            and_(
+                buffer_start < Booking.end_datetime,
+                buffer_end > Booking.start_datetime
+            )
+        ).first()
+        
+        return booking_conflict is None
+    
+    def _is_slot_available_for_joint_with_buffers(
+        self,
+        slot_start: datetime,
+        slot_end: datetime,
+        buffer_start: datetime,
+        buffer_end: datetime,
+        practitioners: List[Practitioner]
+    ) -> bool:
+        """Vérifie si tous les praticiens sont disponibles pour un service joint avec buffers."""
+        if len(practitioners) < 2:
+            return False
+        
+        for practitioner in practitioners:
+            # Vérifier que le créneau PRINCIPAL est dans les disponibilités
+            if not self._is_practitioner_available_for_main_slot(practitioner.id, slot_start, slot_end):
+                return False
+            # Vérifier que les BUFFERS n'ont pas de conflits
+            if not self._has_no_booking_conflicts(practitioner.id, buffer_start, buffer_end):
+                return False
         return True
     
     def assign_practitioners_for_booking(
