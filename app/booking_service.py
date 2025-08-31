@@ -115,14 +115,24 @@ class BookingService:
             practitioner_id, start_time.date()
         )
         
+        # Debug: Afficher les disponibilités trouvées
+        print(f"    Disponibilités effectives pour praticien {practitioner_id}:")
+        for avail in effective_availabilities:
+            print(f"      {avail.start_datetime.strftime('%H:%M')}-{avail.end_datetime.strftime('%H:%M')}: {avail.type}")
+        
         # Vérifier qu'il y a au moins une disponibilité OPEN qui couvre le créneau
         has_open_availability = False
         for avail in effective_availabilities:
-            if (avail.type == AvailabilityType.OPEN and 
-                avail.start_datetime <= start_time and 
-                avail.end_datetime >= end_time):
-                has_open_availability = True
-                break
+            if avail.type == AvailabilityType.OPEN:
+                # Vérification de couverture : le créneau doit être entièrement dans la disponibilité
+                covers_start = avail.start_datetime <= start_time
+                covers_end = avail.end_datetime >= end_time
+                print(f"      Couverture {avail.start_datetime.strftime('%H:%M')}-{avail.end_datetime.strftime('%H:%M')}: début={covers_start}, fin={covers_end}")
+                
+                if covers_start and covers_end:
+                    has_open_availability = True
+                    print(f"      ✅ Créneau couvert par {avail.start_datetime.strftime('%H:%M')}-{avail.end_datetime.strftime('%H:%M')}")
+                    break
         
         if not has_open_availability:
             return False
