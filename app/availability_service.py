@@ -134,15 +134,20 @@ class AvailabilityService:
         # 4. Vérifier si une récurrence s'applique à cette date
         target_weekday = target_date.weekday()
         
+        print(f"DEBUG: Date cible {target_date}, jour semaine {target_weekday}")
+        print(f"DEBUG: {len(unique_recurring)} patterns récurrents à vérifier")
+        
         for recurring in unique_recurring:
             if recurring.recurrence_pattern:
                 pattern = json.loads(recurring.recurrence_pattern)
+                print(f"DEBUG: Pattern pour praticien {practitioner_id}: {pattern}")
                 
                 # Support ancien format (single day_of_week)
                 if pattern.get("day_of_week") == target_weekday:
                     # Vérifier si la date est après effective_from
                     effective_from = datetime.fromisoformat(pattern["effective_from"]).date()
                     if target_date >= effective_from:
+                        print(f"DEBUG: Ancien format appliqué pour {target_date}")
                         # Créer une availability virtuelle pour cette date
                         virtual_availability = Availability(
                             practitioner_id=practitioner_id,
@@ -172,8 +177,12 @@ class AvailabilityService:
                     }
                     days_of_week_numbers = [day_name_to_number.get(day.lower()) for day in days_of_week_names if day.lower() in day_name_to_number]
                     
+                    print(f"DEBUG: Pattern weekly - jours {days_of_week_names} -> {days_of_week_numbers}")
+                    print(f"DEBUG: Target weekday {target_weekday} in {days_of_week_numbers}? {target_weekday in days_of_week_numbers}")
+                    
                     # Vérifier si la date cible correspond à un jour de la semaine
                     if target_weekday in days_of_week_numbers:
+                        print(f"DEBUG: Nouveau format appliqué pour {target_date}")
                         # Créer des availabilities virtuelles pour chaque time_slot
                         for time_slot in time_slots:
                             # Support des deux formats de clés
@@ -188,6 +197,8 @@ class AvailabilityService:
                             
                             start_time = datetime.strptime(start_time_str, "%H:%M").time()
                             end_time = datetime.strptime(end_time_str, "%H:%M").time()
+                            
+                            print(f"DEBUG: Créneau virtuel créé {start_time}-{end_time}")
                             
                             virtual_availability = Availability(
                                 practitioner_id=practitioner_id,
