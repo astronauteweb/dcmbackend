@@ -3,7 +3,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
-from app.database import get_db
+from app.core.database import get_db
 from app.models import Service, Booking, BookingStatus, Practitioner
 from app.booking_service import BookingService
 from app.schemas import CreateBookingRequest, BookingResponse, SlotResponse, PractitionerInfo

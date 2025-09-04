@@ -3,7 +3,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Path
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
-from app.db import SessionLocal
+from app.core.database import SessionLocal
 from app.models import Practitioner, Availability, AvailabilityType
 from app.availability_service import AvailabilityService
 from app.schemas import WeeklyAvailabilityCreate, MonthlyAvailabilityCreate, AvailabilityBulkResponse, AvailabilityOut

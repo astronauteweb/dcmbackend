@@ -7,7 +7,7 @@ import os
 import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from app.database import get_db
+from app.core.database import get_db
 from app.models import Service
 
 def set_all_buffers_to_zero():

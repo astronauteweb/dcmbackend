@@ -3,14 +3,13 @@ Script pour créer des données de test pour le système de réservation.
 """
 from datetime import datetime, timedelta
 from sqlalchemy.orm import sessionmaker
-from app.db import engine
+from app.core.database import SessionLocal, engine
 from app.models import Base, Practitioner, Service, Availability, AvailabilityType
 
 # Créer les tables
 Base.metadata.create_all(bind=engine)
 
 # Créer une session
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 db = SessionLocal()
 
 try:

@@ -9,7 +9,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 import json
 from datetime import datetime, date
-from app.database import get_db, engine
+from app.core.database import get_db, engine
 from app.models import Base, Availability, Practitioner, Service, AvailabilityType
 from sqlalchemy.orm import Session
 
