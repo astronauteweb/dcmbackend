@@ -1,6 +1,7 @@
-from sqlalchemy import Column, Integer, String, DateTime, Boolean, ForeignKey, Text, Enum
+from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, ForeignKey, Enum, Text, Date
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import relationship
+from datetime import datetime, date
 import enum
 
 Base = declarative_base()
@@ -14,6 +15,14 @@ class AvailabilityType(enum.Enum):
     OPEN = "open"
     CLOSED = "closed"
     EXCEPTION = "exception"
+
+class RoomType(enum.Enum):
+    SPA_BATH_ROOM = "spa_bath_room"  # Salle 1: Spa bébé et Bain enveloppé (exclusifs)
+    MASSAGE_ROOM = "massage_room"    # Salle 2: Table de massage
+
+class StartupPeriodStatus(enum.Enum):
+    ACTIVE = "active"      # Période de démarrage active (buffers 2h)
+    INACTIVE = "inactive"  # Période normale (pas de buffers supplémentaires)
 
 class Practitioner(Base):
     __tablename__ = "practitioners"
@@ -42,6 +51,19 @@ class ServiceCategory(Base):
     # Relations
     services = relationship("Service", back_populates="category")
 
+class Room(Base):
+    __tablename__ = "rooms"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    room_type = Column(Enum(RoomType), nullable=False)
+    capacity = Column(Integer, nullable=False, default=1)
+    is_active = Column(Boolean, default=True)
+    description = Column(Text, nullable=True)
+    
+    # Relations
+    bookings = relationship("Booking", back_populates="room")
+
 class Service(Base):
     __tablename__ = "services"
     
@@ -57,10 +79,20 @@ class Service(Base):
     price = Column(Integer, nullable=True)  # Prix en centimes
     service_type = Column(String, nullable=True)  # individual, duo, group
     sessions_count = Column(Integer, default=1)  # Pour les packs/cycles
+    room_type_required = Column(Enum(RoomType), nullable=True)  # Type de salle requis
     
     # Relations
     category = relationship("ServiceCategory", back_populates="services")
     bookings = relationship("Booking", back_populates="service")
+
+class StartupPeriodConfig(Base):
+    __tablename__ = "startup_period_config"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    is_active = Column(Boolean, nullable=False, default=True)
+    target_duration_minutes = Column(Integer, nullable=False, default=120)  # 2 heures
+    created_at = Column(DateTime, nullable=False)
+    updated_at = Column(DateTime, nullable=False)
 
 class Availability(Base):
     __tablename__ = "availabilities"
@@ -88,11 +120,68 @@ class TimeOff(Base):
     # Relations
     practitioner = relationship("Practitioner", back_populates="time_offs")
 
+class GiftVoucherStatus(enum.Enum):
+    VALID = "valid"        # Bon valide et utilisable
+    USED = "used"          # Bon utilisé
+    EXPIRED = "expired"    # Bon expiré
+
+class GiftVoucher(Base):
+    __tablename__ = "gift_vouchers"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    voucher_number = Column(String, nullable=False, unique=True, index=True)  # Numéro unique
+    amount_cents = Column(Integer, nullable=False)  # Montant en centimes
+    status = Column(Enum(GiftVoucherStatus), nullable=False, default=GiftVoucherStatus.VALID)
+    
+    # Dates de validité
+    created_at = Column(DateTime, nullable=False)
+    expires_at = Column(Date, nullable=False)  # Date d'expiration
+    used_at = Column(DateTime, nullable=True)  # Date d'utilisation
+    
+    # Informations acheteur
+    purchaser_name = Column(String, nullable=False)
+    purchaser_email = Column(String, nullable=False)
+    purchaser_phone = Column(String, nullable=True)
+    
+    # Informations bénéficiaire
+    recipient_name = Column(String, nullable=True)
+    recipient_email = Column(String, nullable=True)
+    personal_message = Column(Text, nullable=True)
+    
+    # Paiement
+    stripe_payment_intent_id = Column(String, nullable=True)
+    payment_status = Column(String, nullable=False, default="pending")  # pending, paid, failed
+    
+    # Utilisation
+    booking_id = Column(Integer, ForeignKey("bookings.id"), nullable=True)  # Réservation où utilisé
+    
+    # Relations
+    booking = relationship("Booking", back_populates="gift_voucher", foreign_keys="[Booking.gift_voucher_id]")
+
+class QuestionnaireType(enum.Enum):
+    PRENATAL_MASSAGE = "prenatal_massage"    # Massage prénatal
+    SPA_BABY = "spa_baby"                    # Spa bébé
+    WRAPPED_BATH = "wrapped_bath"            # Bain enveloppé
+
+class QuestionnaireResponse(Base):
+    __tablename__ = "questionnaire_responses"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    booking_id = Column(Integer, ForeignKey("bookings.id"), nullable=False)
+    questionnaire_type = Column(Enum(QuestionnaireType), nullable=False)
+    responses = Column(Text, nullable=False)  # JSON avec les réponses
+    is_eligible = Column(Boolean, nullable=False)  # Résultat de l'évaluation
+    created_at = Column(DateTime, nullable=False)
+    
+    # Relations
+    booking = relationship("Booking", back_populates="questionnaire_response")
+
 class Booking(Base):
     __tablename__ = "bookings"
     
     id = Column(Integer, primary_key=True, index=True)
     service_id = Column(Integer, ForeignKey("services.id"), nullable=False)
+    room_id = Column(Integer, ForeignKey("rooms.id"), nullable=True)  # Salle assignée
     start_datetime = Column(DateTime, nullable=False)
     end_datetime = Column(DateTime, nullable=False)
     status = Column(Enum(BookingStatus), nullable=False, default=BookingStatus.CONFIRMED)
@@ -103,13 +192,22 @@ class Booking(Base):
     customer_phone = Column(String, nullable=True)
     notes = Column(Text, nullable=True)
     
+    # Paiement
+    gift_voucher_id = Column(Integer, ForeignKey("gift_vouchers.id"), nullable=True)  # Bon cadeau utilisé
+    stripe_payment_intent_id = Column(String, nullable=True)
+    payment_status = Column(String, nullable=False, default="pending")  # pending, paid, failed
+    amount_paid_cents = Column(Integer, nullable=True)  # Montant payé en centimes
+    
     # Métadonnées
     created_at = Column(DateTime, nullable=False)
     hold_expires_at = Column(DateTime, nullable=True)  # Pour les holds temporaires
     
     # Relations
     service = relationship("Service", back_populates="bookings")
+    room = relationship("Room", back_populates="bookings")
     practitioners = relationship("Practitioner", secondary="booking_practitioners", back_populates="bookings")
+    gift_voucher = relationship("GiftVoucher", back_populates="booking", foreign_keys="[Booking.gift_voucher_id]")
+    questionnaire_response = relationship("QuestionnaireResponse", back_populates="booking", uselist=False)
 
 # Table d'association pour les praticiens assignés à une réservation
 from sqlalchemy import Table

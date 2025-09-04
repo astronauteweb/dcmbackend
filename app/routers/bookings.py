@@ -247,11 +247,33 @@ def get_practitioners(db: Session = Depends(get_db)):
             "id": practitioner.id,
             "name": practitioner.name,
             "email": practitioner.email,
-            "is_active": practitioner.is_active,
-            "calendar_color": practitioner.calendar_color
+            "specialties": practitioner.specialties,
+            "is_active": practitioner.is_active
         }
         for practitioner in practitioners
     ]
+
+@router.delete("/bookings", response_model=dict)
+def delete_all_bookings(db: Session = Depends(get_db)):
+    """
+    Supprime toutes les réservations de la base de données.
+    ATTENTION: Cette opération est irréversible !
+    """
+    try:
+        # Compter le nombre de réservations avant suppression
+        count = db.query(Booking).count()
+        
+        # Supprimer toutes les réservations
+        db.query(Booking).delete()
+        db.commit()
+        
+        return {
+            "message": f"Toutes les réservations ont été supprimées avec succès",
+            "deleted_count": count
+        }
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Erreur lors de la suppression: {str(e)}")
 
 @router.delete("/bookings/{booking_id}")
 def delete_booking(
