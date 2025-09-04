@@ -1,3 +1,4 @@
+from .core.database import engine, Base
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.routers import bookings, availability, services

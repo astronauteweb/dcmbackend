@@ -8,7 +8,7 @@ import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from datetime import datetime, timedelta
-from app.database import get_db
+from app.core.database import get_db
 from app.booking_service import BookingService
 
 def debug_simple():

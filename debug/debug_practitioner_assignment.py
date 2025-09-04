@@ -8,7 +8,7 @@ import os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from datetime import datetime, timedelta
-from app.database import SessionLocal
+from app.core.database import SessionLocal
 from app.models import Service, Practitioner, Availability, AvailabilityType
 from app.booking_service import BookingService
 from app.availability_service import AvailabilityService

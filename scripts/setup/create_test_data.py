@@ -10,8 +10,8 @@ from dotenv import load_dotenv
 # Ajouter le répertoire app au path pour les imports
 sys.path.append(os.path.join(os.path.dirname(__file__), 'app'))
 
-from models import ServiceCategory, Service
-from database import SessionLocal
+from app.models import ServiceCategory, Service
+from app.core.database import SessionLocal
 
 def create_test_data():
     """Créer des catégories et services de test."""

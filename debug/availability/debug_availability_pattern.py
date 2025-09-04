@@ -9,7 +9,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 import json
 from datetime import datetime, date
-from app.database import SessionLocal
+from app.core.database import SessionLocal
 from app.models import Availability, AvailabilityType
 from app.availability_service import AvailabilityService
 
