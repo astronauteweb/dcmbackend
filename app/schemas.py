@@ -33,6 +33,7 @@ class ServiceBase(BaseModel):
     price: Optional[int] = None
     service_type: Optional[str] = None
     sessions_count: int = 1
+    room_type_required: Optional[str] = None
 
 class ServiceCreate(ServiceBase):
     pass
@@ -40,6 +41,15 @@ class ServiceCreate(ServiceBase):
 class ServiceOut(ServiceBase):
     id: int
     category: ServiceCategoryOut
+    
+    @validator('room_type_required', pre=True, always=True)
+    def serialize_room_type(cls, v):
+        if v is None:
+            return None
+        # Si c'est un enum, retourner sa valeur string
+        if hasattr(v, 'value'):
+            return v.value
+        return v
     
     class Config:
         from_attributes = True
