@@ -6,14 +6,15 @@ from pydantic import BaseModel
 from app.core.database import get_db
 from app.models import Service, Booking, BookingStatus, Practitioner
 from app.booking_service import BookingService
+from app.services.room_service import RoomService
 from app.schemas import CreateBookingRequest, BookingResponse, SlotResponse, PractitionerInfo
 
 router = APIRouter(prefix="/api", tags=["bookings"])
 
 
-@router.get("/services", response_model=List[dict])
+@router.get("/services-basic", response_model=List[dict])
 def get_services(db: Session = Depends(get_db)):
-    """Récupère la liste des services disponibles."""
+    """[DEPRECATED] Ancien endpoint minimal des services. Utilisez plutôt /api/services (schéma ServiceOut)."""
     services = db.query(Service).filter(Service.is_active == True).all()
     return [
         {
@@ -81,6 +82,14 @@ def create_booking(
         # Calculer l'heure de fin
         end_time = start_time + timedelta(minutes=service.duration_minutes)
         
+        # Vérifier d'abord la disponibilité des salles
+        room_service = RoomService(db)
+        if not room_service.is_room_available_for_service(service, start_time, end_time):
+            raise HTTPException(
+                status_code=409, 
+                detail="Aucune salle disponible pour ce service sur ce créneau"
+            )
+        
         # Assigner les praticiens
         booking_service = BookingService(db)
         assigned_practitioners = booking_service.assign_practitioners_for_booking(
@@ -117,6 +126,15 @@ def create_booking(
             Practitioner.id.in_(assigned_practitioners)
         ).all()
         new_booking.practitioners = practitioners
+        
+        # Assigner une salle disponible
+        assigned_room = room_service.assign_room_to_booking(new_booking, service)
+        if not assigned_room:
+            db.rollback()
+            raise HTTPException(
+                status_code=409, 
+                detail="Impossible d'assigner une salle pour cette réservation"
+            )
         
         db.commit()
         db.refresh(new_booking)
@@ -247,8 +265,8 @@ def get_practitioners(db: Session = Depends(get_db)):
             "id": practitioner.id,
             "name": practitioner.name,
             "email": practitioner.email,
-            "specialties": practitioner.specialties,
-            "is_active": practitioner.is_active
+            "is_active": practitioner.is_active,
+            "calendar_color": practitioner.calendar_color
         }
         for practitioner in practitioners
     ]

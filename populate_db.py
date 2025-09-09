@@ -55,6 +55,8 @@ def create_initial_data():
                 description="Massage relaxant pour futures mamans - 1H",
                 duration_minutes=60,
                 requires_practitioners=1,
+                buffer_before_minutes=0,   # 0h avant
+                buffer_after_minutes=60,   # 1h après = 2h total
                 price=6500,  # 65€
                 room_type_required=RoomType.MASSAGE_ROOM
             ),
@@ -64,6 +66,8 @@ def create_initial_data():
                 description="Pour 2 futures mamans - 1H",
                 duration_minutes=60,
                 requires_practitioners=2,
+                buffer_before_minutes=0,   # 0h avant
+                buffer_after_minutes=60,   # 1h après = 2h total
                 price=11500,  # 115€
                 room_type_required=RoomType.MASSAGE_ROOM
             ),
@@ -75,6 +79,8 @@ def create_initial_data():
                 description="De 5 kg à 18 mois - 45 MIN",
                 duration_minutes=45,
                 requires_practitioners=1,
+                buffer_before_minutes=0,   # 0h avant
+                buffer_after_minutes=75,   # 1h15 après = 2h total
                 price=5000,  # 50€
                 room_type_required=RoomType.SPA_BATH_ROOM
             ),
@@ -84,6 +90,8 @@ def create_initial_data():
                 description="De 5 kg à 18 mois - 1H",
                 duration_minutes=60,
                 requires_practitioners=1,
+                buffer_before_minutes=0,   # 0h avant
+                buffer_after_minutes=60,   # 1h après = 2h total
                 price=6500,  # 65€
                 room_type_required=RoomType.SPA_BATH_ROOM
             ),
@@ -93,6 +101,8 @@ def create_initial_data():
                 description="2 bébés ou 1 bébé + 1 bambin - 45 MIN",
                 duration_minutes=45,
                 requires_practitioners=1,
+                buffer_before_minutes=0,   # 0h avant
+                buffer_after_minutes=75,   # 1h15 après = 2h total
                 price=9000,  # 90€
                 room_type_required=RoomType.SPA_BATH_ROOM
             ),
@@ -102,6 +112,8 @@ def create_initial_data():
                 description="2 bébés ou 1 bébé + 1 bambin - 1H",
                 duration_minutes=60,
                 requires_practitioners=1,
+                buffer_before_minutes=0,   # 0h avant
+                buffer_after_minutes=60,   # 1h après = 2h total
                 price=11500,  # 115€
                 room_type_required=RoomType.SPA_BATH_ROOM
             ),
@@ -111,6 +123,8 @@ def create_initial_data():
                 description="De la naissance à 1 mois - 1H30",
                 duration_minutes=90,
                 requires_practitioners=1,
+                buffer_before_minutes=0,   # 0h avant
+                buffer_after_minutes=30,   # 30min après = 2h total
                 price=7000,  # 70€
                 room_type_required=RoomType.SPA_BATH_ROOM
             ),
@@ -122,6 +136,8 @@ def create_initial_data():
                 description="De 18 mois à 6 ans - 45 MIN",
                 duration_minutes=45,
                 requires_practitioners=1,
+                buffer_before_minutes=0,   # 0h avant
+                buffer_after_minutes=75,   # 1h15 après = 2h total
                 price=5000,  # 50€
                 room_type_required=RoomType.SPA_BATH_ROOM
             )
@@ -193,20 +209,20 @@ def create_initial_data():
                 
                 # Lundi à Vendredi seulement
                 if current_date.weekday() < 5:  # 0=Lundi, 4=Vendredi
-                    # Matin 9h-12h
+                    # Matin 9h-13h
                     morning_availability = Availability(
                         practitioner_id=practitioner.id,
                         start_datetime=current_date.replace(hour=9),
-                        end_datetime=current_date.replace(hour=12),
+                        end_datetime=current_date.replace(hour=13),
                         type=AvailabilityType.OPEN
                     )
                     db.add(morning_availability)
                     
-                    # Après-midi 14h-17h
+                    # Après-midi 14h-18h
                     afternoon_availability = Availability(
                         practitioner_id=practitioner.id,
                         start_datetime=current_date.replace(hour=14),
-                        end_datetime=current_date.replace(hour=17),
+                        end_datetime=current_date.replace(hour=18),
                         type=AvailabilityType.OPEN
                     )
                     db.add(afternoon_availability)

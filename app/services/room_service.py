@@ -3,9 +3,9 @@ Service pour la gestion des contraintes de salles
 """
 
 from typing import List, Optional
-from datetime import datetime
+from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, or_, func, String
 
 from app.models import Room, Service, Booking, RoomType
 
@@ -86,28 +86,25 @@ class RoomService:
         Returns:
             True si la salle est disponible, False sinon
         """
-        # Vérifier les réservations existantes qui chevauchent
-        overlapping_bookings = self.db.query(Booking).filter(
+        # Vérifier les réservations existantes qui chevauchent (AVEC BUFFERS)
+        # Utiliser Python pour calculer les buffers car SQLite ne supporte pas bien les fonctions de date
+        from app.models import BookingStatus
+        
+        all_bookings = self.db.query(Booking).join(Service).filter(
             Booking.room_id == room.id,
-            Booking.status != "canceled",
-            or_(
-                # Réservation commence pendant notre créneau
-                and_(
-                    Booking.start_datetime >= start_datetime,
-                    Booking.start_datetime < end_datetime
-                ),
-                # Réservation finit pendant notre créneau
-                and_(
-                    Booking.end_datetime > start_datetime,
-                    Booking.end_datetime <= end_datetime
-                ),
-                # Réservation englobe notre créneau
-                and_(
-                    Booking.start_datetime <= start_datetime,
-                    Booking.end_datetime >= end_datetime
-                )
-            )
-        ).first()
+            Booking.status != BookingStatus.CANCELED
+        ).all()
+        
+        overlapping_bookings = None
+        for booking in all_bookings:
+            # Calculer la période complète avec buffers
+            booking_buffer_start = booking.start_datetime - timedelta(minutes=booking.service.buffer_before_minutes)
+            booking_buffer_end = booking.end_datetime + timedelta(minutes=booking.service.buffer_after_minutes)
+            
+            # Vérifier le chevauchement
+            if start_datetime < booking_buffer_end and end_datetime > booking_buffer_start:
+                overlapping_bookings = booking
+                break
         
         return overlapping_bookings is None
     
