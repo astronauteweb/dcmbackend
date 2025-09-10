@@ -1,7 +1,7 @@
 from .core.database import engine, Base
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import bookings, availability, services, questionnaires, daily_limits, rooms
+from app.routers import bookings, availability, services, questionnaires, daily_limits, rooms, auth, backoffice
 
 app = FastAPI(title="DouxCeMoman Backend - Système de Réservation")
 
@@ -20,3 +20,5 @@ app.include_router(services.router)
 app.include_router(questionnaires.router)
 app.include_router(daily_limits.router)
 app.include_router(rooms.router)
+app.include_router(auth.router)
+app.include_router(backoffice.router)

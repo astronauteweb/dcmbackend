@@ -67,6 +67,14 @@ class PractitionerInfo(BaseModel):
     id: int
     name: str
 
+class ServiceInfo(BaseModel):
+    id: int
+    name: str
+    duration_minutes: int
+    buffer_before_minutes: int = 0
+    buffer_after_minutes: int = 0
+    room_type_required: Optional[str] = None
+
 class BookingResponse(BaseModel):
     id: int
     service_id: int
@@ -79,6 +87,8 @@ class BookingResponse(BaseModel):
     notes: Optional[str] = None
     created_at: str
     practitioners: List[PractitionerInfo] = []
+    room: Optional[dict] = None
+    service: Optional[ServiceInfo] = None
 
 class SlotResponse(BaseModel):
     start_time: str
@@ -192,3 +202,61 @@ class AvailabilityBulkResponse(BaseModel):
     created_count: int
     availabilities: List[AvailabilityOut]
     message: str
+
+
+# Authentication Schemas
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+class LoginResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    user: dict
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str
+
+class RefreshTokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+
+class TokenVerificationResponse(BaseModel):
+    valid: bool
+    user_id: Optional[int] = None
+    expires_at: Optional[datetime] = None
+
+class PractitionerUserResponse(BaseModel):
+    id: int
+    email: str
+    practitioner: dict
+    last_login: Optional[datetime] = None
+    created_at: datetime
+    
+    class Config:
+        from_attributes = True
+
+class CreatePractitionerUserRequest(BaseModel):
+    practitioner_id: int
+    email: str
+    password: str
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+class AuditLogResponse(BaseModel):
+    id: int
+    action: str
+    resource_type: Optional[str] = None
+    resource_id: Optional[int] = None
+    details: Optional[str] = None
+    success: bool
+    error_message: Optional[str] = None
+    created_at: datetime
+    
+    class Config:
+        from_attributes = True
