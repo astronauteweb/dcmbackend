@@ -25,6 +25,9 @@ class ServiceBase(BaseModel):
     category_id: int
     name: str
     description: Optional[str] = None
+    detailed_description: Optional[str] = None
+    benefits: Optional[str] = None
+    target_audience: Optional[str] = None
     duration_minutes: int
     requires_practitioners: int = 1
     buffer_before_minutes: int = 0
