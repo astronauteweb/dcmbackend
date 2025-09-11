@@ -4,7 +4,7 @@ from typing import List
 from app.core.database import get_db
 from app.models import Room
 
-router = APIRouter(prefix="/api", tags=["rooms"])
+router = APIRouter(tags=["rooms"])
 
 @router.get("/rooms", response_model=List[dict])
 def get_rooms(db: Session = Depends(get_db)):

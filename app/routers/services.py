@@ -6,7 +6,7 @@ from ..core.database import get_db
 from ..models import Service, ServiceCategory
 from ..schemas import ServiceOut, ServiceCategoryOut
 
-router = APIRouter(prefix="/api", tags=["services"])
+router = APIRouter(tags=["services"])
 
 @router.get("/__debug_services_router")
 def debug_services_router():

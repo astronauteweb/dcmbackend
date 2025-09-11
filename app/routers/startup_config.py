@@ -12,7 +12,7 @@ from app.services.buffer_service import BufferService
 from app.models import Service
 
 
-router = APIRouter(prefix="/api/startup", tags=["startup-config"])
+router = APIRouter(prefix="/startup", tags=["startup-config"])
 
 
 class StartupConfigResponse(BaseModel):
