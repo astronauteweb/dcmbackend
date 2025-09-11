@@ -71,6 +71,9 @@ class Service(Base):
     category_id = Column(Integer, ForeignKey("service_categories.id"), nullable=False)
     name = Column(String, nullable=False)
     description = Column(Text, nullable=True)
+    detailed_description = Column(Text, nullable=True)  # Description détaillée
+    benefits = Column(Text, nullable=True)  # Bénéfices (JSON ou texte séparé par des virgules)
+    target_audience = Column(String, nullable=True)  # Public cible (ex: "De 5 kg à 18 mois")
     duration_minutes = Column(Integer, nullable=False)
     requires_practitioners = Column(Integer, nullable=False, default=1)  # 1 ou 2
     buffer_before_minutes = Column(Integer, default=0)
