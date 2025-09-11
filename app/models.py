@@ -155,11 +155,9 @@ class GiftVoucher(Base):
     stripe_payment_intent_id = Column(String, nullable=True)
     payment_status = Column(String, nullable=False, default="pending")  # pending, paid, failed
     
-    # Utilisation
-    booking_id = Column(Integer, ForeignKey("bookings.id"), nullable=True)  # Réservation où utilisé
-    
     # Relations
-    booking = relationship("Booking", back_populates="gift_voucher", foreign_keys="[Booking.gift_voucher_id]")
+    # Note: Pour retrouver la réservation d'un bon cadeau, utiliser :
+    # booking = session.query(Booking).filter(Booking.gift_voucher_id == voucher.id).first()
 
 class QuestionnaireType(enum.Enum):
     PRENATAL_MASSAGE = "prenatal_massage"    # Massage prénatal
@@ -209,7 +207,7 @@ class Booking(Base):
     service = relationship("Service", back_populates="bookings")
     room = relationship("Room", back_populates="bookings")
     practitioners = relationship("Practitioner", secondary="booking_practitioners", back_populates="bookings")
-    gift_voucher = relationship("GiftVoucher", back_populates="booking", foreign_keys="[Booking.gift_voucher_id]")
+    gift_voucher = relationship("GiftVoucher", foreign_keys="[Booking.gift_voucher_id]")
     questionnaire_response = relationship("QuestionnaireResponse", back_populates="booking", uselist=False)
 
 # Table d'association pour les praticiens assignés à une réservation
