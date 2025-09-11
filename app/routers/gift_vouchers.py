@@ -13,7 +13,7 @@ from app.services.gift_voucher_service import GiftVoucherService
 from app.models import GiftVoucherStatus
 
 
-router = APIRouter(prefix="/api/gift-vouchers", tags=["gift-vouchers"])
+router = APIRouter(prefix="/gift-vouchers", tags=["gift-vouchers"])
 
 
 class GiftVoucherCreate(BaseModel):

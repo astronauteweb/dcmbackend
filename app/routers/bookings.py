@@ -9,7 +9,7 @@ from app.booking_service import BookingService
 from app.services.room_service import RoomService
 from app.schemas import CreateBookingRequest, BookingResponse, SlotResponse, PractitionerInfo
 
-router = APIRouter(prefix="/api", tags=["bookings"])
+router = APIRouter(tags=["bookings"])
 
 
 @router.get("/services-basic", response_model=List[dict])

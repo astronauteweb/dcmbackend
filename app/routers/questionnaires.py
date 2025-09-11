@@ -12,7 +12,7 @@ from app.services.questionnaire_service import QuestionnaireService
 from app.models import QuestionnaireType
 
 
-router = APIRouter(prefix="/api/questionnaires", tags=["questionnaires"])
+router = APIRouter(prefix="/questionnaires", tags=["questionnaires"])
 
 
 class QuestionnaireQuestion(BaseModel):

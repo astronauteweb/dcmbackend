@@ -12,7 +12,7 @@ from app.core.database import get_db
 from app.services.daily_limits_service import DailyLimitsService
 
 
-router = APIRouter(prefix="/api/daily-limits", tags=["daily-limits"])
+router = APIRouter(prefix="/daily-limits", tags=["daily-limits"])
 
 
 class DailyLimitCheck(BaseModel):

@@ -9,7 +9,7 @@ from app.availability_service import AvailabilityService
 from app.schemas import WeeklyAvailabilityCreate, MonthlyAvailabilityCreate, AvailabilityBulkResponse, AvailabilityOut
 from app.utils.availability import generate_weekly_availabilities, generate_monthly_availabilities, merge_overlapping_slots
 
-router = APIRouter(prefix="/api/practitioners", tags=["availability"])
+router = APIRouter(prefix="/slots", tags=["availability"])
 
 def get_db():
     db = SessionLocal()
