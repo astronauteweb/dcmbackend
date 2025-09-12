@@ -37,6 +37,7 @@ class Practitioner(Base):
     availabilities = relationship("Availability", back_populates="practitioner")
     time_offs = relationship("TimeOff", back_populates="practitioner")
     bookings = relationship("Booking", secondary="booking_practitioners", back_populates="practitioners")
+    user_account = relationship("PractitionerUser", back_populates="practitioner", uselist=False)
 
 class ServiceCategory(Base):
     __tablename__ = "service_categories"
@@ -218,3 +219,69 @@ booking_practitioners = Table(
     Column('booking_id', Integer, ForeignKey('bookings.id'), primary_key=True),
     Column('practitioner_id', Integer, ForeignKey('practitioners.id'), primary_key=True)
 )
+
+# Modèles d'authentification intégrés
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, ForeignKey
+from sqlalchemy.orm import relationship
+from datetime import datetime
+import hashlib
+
+class PractitionerUser(Base):
+    """Modèle pour les utilisateurs praticiens avec authentification."""
+    __tablename__ = "practitioner_users"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    practitioner_id = Column(Integer, ForeignKey("practitioners.id"), nullable=False, unique=True)
+    email = Column(String, nullable=False, unique=True, index=True)
+    password_hash = Column(String, nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)
+    last_login = Column(DateTime, nullable=True)
+    failed_login_attempts = Column(Integer, default=0, nullable=False)
+    locked_until = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    
+    # Relations
+    practitioner = relationship("Practitioner", back_populates="user_account")
+    sessions = relationship("AuthSession", back_populates="user", cascade="all, delete-orphan")
+    audit_logs = relationship("AuditLog", back_populates="user", cascade="all, delete-orphan")
+
+
+class AuthSession(Base):
+    """Modèle pour les sessions d'authentification avec gestion des tokens."""
+    __tablename__ = "auth_sessions"
+    
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("practitioner_users.id"), nullable=False)
+    token_hash = Column(String, nullable=False, unique=True, index=True)
+    refresh_token_hash = Column(String, nullable=True, unique=True, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    refresh_expires_at = Column(DateTime, nullable=True)
+    is_revoked = Column(Boolean, default=False, nullable=False)
+    user_agent = Column(String, nullable=True)
+    ip_address = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    last_used_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    
+    # Relations
+    user = relationship("PractitionerUser", back_populates="sessions")
+
+
+class AuditLog(Base):
+    """Modèle pour les logs d'audit des actions sensibles."""
+    __tablename__ = "audit_logs"
+    
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("practitioner_users.id"), nullable=False)
+    action = Column(String, nullable=False)  # LOGIN, LOGOUT, VIEW_BOOKINGS, etc.
+    resource_type = Column(String, nullable=True)  # booking, practitioner, etc.
+    resource_id = Column(Integer, nullable=True)
+    details = Column(Text, nullable=True)  # JSON ou texte libre
+    ip_address = Column(String, nullable=True)
+    user_agent = Column(String, nullable=True)
+    success = Column(Boolean, nullable=False)
+    error_message = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    
+    # Relations
+    user = relationship("PractitionerUser", back_populates="audit_logs")
