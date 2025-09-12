@@ -183,20 +183,30 @@ def create_services(db: Session, categories):
         ).first()
         
         if not existing:
-            room_type_str = service_data.pop("room_type_required")
-            # Convertir la chaîne en enum RoomType
-            if room_type_str == "massage_room":
-                room_type = RoomType.MASSAGE_ROOM
-            elif room_type_str == "spa_bath_room":
-                room_type = RoomType.SPA_BATH_ROOM
-            else:
-                raise ValueError(f"Type de salle non reconnu: {room_type_str}")
+            # Créer une copie des données pour éviter de modifier l'original
+            service_data_copy = service_data.copy()
+            room_type_str = service_data_copy.pop("room_type_required")
             
-            service = Service(
-                category_id=category.id,
-                room_type_required=room_type,
-                **service_data
-            )
+            # Convertir la chaîne en enum RoomType
+            try:
+                if room_type_str == "massage_room":
+                    room_type = RoomType.MASSAGE_ROOM
+                elif room_type_str == "spa_bath_room":
+                    room_type = RoomType.SPA_BATH_ROOM
+                else:
+                    raise ValueError(f"Type de salle non reconnu: {room_type_str}")
+                
+                print(f"DEBUG: Converting room_type_str '{room_type_str}' to enum {room_type}")
+                
+                service = Service(
+                    category_id=category.id,
+                    room_type_required=room_type,
+                    **service_data_copy
+                )
+            except Exception as e:
+                print(f"ERROR: Erreur lors de la conversion du type de salle '{room_type_str}': {str(e)}")
+                print(f"ERROR: RoomType enum values: {[rt.value for rt in RoomType]}")
+                raise
             db.add(service)
             db.flush()
             created_services.append(service)
