@@ -1,17 +1,19 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 from typing import Dict, Any
 import sys
 import os
 
 from app.core.database import get_db
 from app.models import ServiceCategory, Service, Practitioner, Room, StartupPeriodConfig
+from app.services.auth_service import AuthService
 
 # Import du script de population
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 router = APIRouter(prefix="/admin", tags=["administration"])
+auth_service = AuthService()
 
 class PopulationResponse(BaseModel):
     success: bool
@@ -30,14 +32,14 @@ def populate_production_database(db: Session = Depends(get_db)):
             create_service_categories, create_services, create_practitioners,
             create_rooms, create_startup_config
         )
-        
+
         print("🚀 Début de la population via endpoint admin...")
-        
+
         # Vérifier si des données existent déjà
         existing_categories = db.query(ServiceCategory).count()
         existing_services = db.query(Service).count()
         existing_practitioners = db.query(Practitioner).count()
-        
+
         if existing_categories > 0 or existing_services > 0 or existing_practitioners > 0:
             return PopulationResponse(
                 success=False,
@@ -48,25 +50,25 @@ def populate_production_database(db: Session = Depends(get_db)):
                     "existing_practitioners": existing_practitioners
                 }
             )
-        
+
         # 1. Créer les catégories
         categories = create_service_categories(db)
-        
+
         # 2. Créer les services
         services = create_services(db, categories)
-        
+
         # 3. Créer les praticiens
         practitioners = create_practitioners(db)
-        
+
         # 4. Créer les salles
         rooms = create_rooms(db)
-        
+
         # 5. Créer la configuration
         startup_config = create_startup_config(db)
-        
+
         # Valider toutes les modifications
         db.commit()
-        
+
         return PopulationResponse(
             success=True,
             message="Base de données populée avec succès!",
@@ -78,7 +80,7 @@ def populate_production_database(db: Session = Depends(get_db)):
                 "startup_config_created": 1
             }
         )
-        
+
     except Exception as e:
         db.rollback()
         raise HTTPException(
