@@ -24,6 +24,12 @@ class Settings:
         
         # API
         self.api_v1_prefix: str = "/api"
+        
+        # Sécurité JWT
+        self.secret_key: str = os.getenv("SECRET_KEY", "your-secret-key-change-in-production-please")
+        self.algorithm: str = "HS256"
+        self.access_token_expire_minutes: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30"))
+        self.refresh_token_expire_days: int = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
 
 
 # Instance globale des settings

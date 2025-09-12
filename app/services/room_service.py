@@ -180,3 +180,17 @@ class RoomService:
         ).all()
         
         return conflicts
+    
+    def get_room_for_booking(self, booking: Booking) -> Optional[Room]:
+        """
+        Retourne la salle assignée à une réservation
+        
+        Args:
+            booking: La réservation
+            
+        Returns:
+            La salle assignée ou None si aucune assignée
+        """
+        if booking.room_id:
+            return self.db.query(Room).filter(Room.id == booking.room_id).first()
+        return None
