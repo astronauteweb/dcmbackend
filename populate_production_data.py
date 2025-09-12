@@ -211,19 +211,14 @@ def create_practitioners(db: Session):
     """Créer les praticiens"""
     practitioners_data = [
         {
-            "name": "Sarah Martin",
-            "email": "sarah@douxcemoman.fr",
+            "name": "Marie Amet",
+            "email": "marie.amet@douxcemoman.fr",
             "calendar_color": "#E91E63"  # Rose
         },
         {
-            "name": "Julie Dubois",
-            "email": "julie@douxcemoman.fr",
+            "name": "Morgane Darbon",
+            "email": "morgane.darbon@douxcemoman.fr",
             "calendar_color": "#9C27B0"  # Violet
-        },
-        {
-            "name": "Marie Leroy",
-            "email": "marie@douxcemoman.fr",
-            "calendar_color": "#2196F3"  # Bleu
         }
     ]
     
