@@ -11,7 +11,7 @@ from app.models import PractitionerUser
 from app.models import Practitioner
 from typing import Optional
 
-router = APIRouter(prefix="/api/auth", tags=["authentication"])
+router = APIRouter(prefix="/auth", tags=["authentication"])
 security = HTTPBearer()
 auth_service = AuthService()
 

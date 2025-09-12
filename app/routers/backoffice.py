@@ -10,7 +10,7 @@ from app.schemas import BookingResponse, PractitionerInfo, ServiceInfo
 from app.services.auth_service import AuthService
 from app.services.room_service import RoomService
 
-router = APIRouter(prefix="/api/backoffice", tags=["backoffice"])
+router = APIRouter(prefix="/backoffice", tags=["backoffice"])
 auth_service = AuthService()
 
 
