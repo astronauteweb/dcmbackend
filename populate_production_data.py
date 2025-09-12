@@ -183,10 +183,18 @@ def create_services(db: Session, categories):
         ).first()
         
         if not existing:
-            room_type = service_data.pop("room_type_required")
+            room_type_str = service_data.pop("room_type_required")
+            # Convertir la chaîne en enum RoomType
+            if room_type_str == "massage_room":
+                room_type = RoomType.MASSAGE_ROOM
+            elif room_type_str == "spa_bath_room":
+                room_type = RoomType.SPA_BATH_ROOM
+            else:
+                raise ValueError(f"Type de salle non reconnu: {room_type_str}")
+            
             service = Service(
                 category_id=category.id,
-                room_type_required=RoomType[room_type],
+                room_type_required=room_type,
                 **service_data
             )
             db.add(service)
