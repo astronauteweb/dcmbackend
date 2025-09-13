@@ -1,2 +1,6 @@
 #!/bin/bash
-echo "Hello from my script to test it"
+source ../venv/bin/activate
+pip install requirements.txt
+alembic upgrade head
+service douxcemoman-backend stop
+service douxcemoman-backend start
