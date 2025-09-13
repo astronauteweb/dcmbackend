@@ -13,7 +13,7 @@ jobs:
       VPS_IP: ${{ secrets.VPS_IP }}
       SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
       SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
-      REPO_PATH: /website/douxcemomanfrontend
+      REPO_PATH: /website/douxcemomanbackend
       DEPLOY_SCRIPT: deploy_script.sh
 
     steps:
@@ -39,5 +39,5 @@ jobs:
             git checkout prod
             git pull origin prod
             bash $DEPLOY_SCRIPT
-            echo "✅ Frontend deployed"
+            echo "✅ Backend deployed"
           EOF
