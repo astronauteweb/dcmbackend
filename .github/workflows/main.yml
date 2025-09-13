@@ -1,0 +1,43 @@
+name: Deploy frontend to VPS
+
+on:
+  push:
+    branches:
+      - prod  # Déploiement uniquement sur la branche prod
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      VPS_USER: root
+      VPS_IP: ${{ secrets.VPS_IP }}
+      SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+      REPO_PATH: /website/douxcemomanfrontend
+      DEPLOY_SCRIPT: deploy_script.sh
+
+    steps:
+      # 1️⃣ Setup SSH
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          echo "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          echo "✅ SSH setup completed"
+      
+      # 2️⃣ Test SSH connection
+      - name: Test SSH connection
+        run: ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=yes $VPS_USER@$VPS_IP "echo Connected!"
+      
+      # 3️⃣ Deploy frontend
+      - name: Deploy frontend
+        run: |
+          ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=yes $VPS_USER@$VPS_IP << EOF
+            echo "🚀 Starting frontend deployment..."
+            cd $REPO_PATH
+            git checkout prod
+            git pull origin prod
+            bash $DEPLOY_SCRIPT
+            echo "✅ Frontend deployed"
+          EOF
