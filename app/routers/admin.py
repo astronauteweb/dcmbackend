@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 from typing import Dict, Any
 import sys
 import os
@@ -21,6 +21,48 @@ class PopulationResponse(BaseModel):
     success: bool
     message: str
     data: Dict[str, Any]
+
+
+class PromoteAdminRequest(BaseModel):
+    email: EmailStr | None = None
+    practitioner_id: int | None = None
+
+    def validate_input(self):
+        if not self.email and not self.practitioner_id:
+            raise HTTPException(status_code=400, detail="Provide either 'email' or 'practitioner_id'")
+
+@router.post("/auth/promote-admin")
+def promote_admin(payload: PromoteAdminRequest, db: Session = Depends(get_db)):
+    """
+    Promouvoir un compte praticien en administrateur (`is_admin=True`).
+    Paramètres:
+      - email (optionnel)
+      - practitioner_id (optionnel)
+    L'un des deux est requis.
+    """
+    from app.models import PractitionerUser
+
+    payload.validate_input()
+
+    user = None
+    if payload.email:
+        user = db.query(PractitionerUser).filter(PractitionerUser.email == payload.email).first()
+    elif payload.practitioner_id:
+        user = db.query(PractitionerUser).filter(PractitionerUser.practitioner_id == payload.practitioner_id).first()
+
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if not user.is_active:
+        raise HTTPException(status_code=400, detail="User is not active")
+
+    if user.is_admin:
+        return {"success": True, "message": "User is already admin", "data": {"user_id": user.id, "email": user.email, "is_admin": True}}
+
+    user.is_admin = True
+    db.commit()
+    db.refresh(user)
+    return {"success": True, "message": "User promoted to admin", "data": {"user_id": user.id, "email": user.email, "is_admin": user.is_admin}}
 
 @router.post("/populate-database", response_model=PopulationResponse)
 def populate_production_database(db: Session = Depends(get_db)):
