@@ -142,6 +142,11 @@ class AvailabilityService:
                 if pattern.get("type") == "weekly" and "days_of_week" in pattern:
                     days_of_week_names = pattern.get("days_of_week", [])
                     time_slots = pattern.get("time_slots", [])
+                    # Nouvelles bornes de validité (si présentes)
+                    start_date_str = pattern.get("start_date")
+                    end_date_str = pattern.get("end_date")
+                    start_date = datetime.fromisoformat(start_date_str).date() if start_date_str else None
+                    end_date = datetime.fromisoformat(end_date_str).date() if end_date_str else None
                     
                     # Convertir les noms de jours en numéros (monday=0, tuesday=1, etc.)
                     day_name_to_number = {
@@ -151,8 +156,14 @@ class AvailabilityService:
                     days_of_week_numbers = [day_name_to_number.get(day.lower()) for day in days_of_week_names if day.lower() in day_name_to_number]
                     
                     
-                    # Vérifier si la date cible correspond à un jour de la semaine
-                    if target_weekday in days_of_week_numbers:
+                    # Vérifier si la date cible est dans la plage et correspond à un jour de la semaine
+                    in_range = True
+                    if start_date and target_date < start_date:
+                        in_range = False
+                    if end_date and target_date > end_date:
+                        in_range = False
+
+                    if in_range and target_weekday in days_of_week_numbers:
                         # Créer des availabilities virtuelles pour chaque time_slot
                         for time_slot in time_slots:
                             # Support des deux formats de clés
