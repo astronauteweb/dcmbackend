@@ -218,13 +218,17 @@ async def get_profile(
     
     practitioner = db.query(Practitioner).filter(Practitioner.id == user.practitioner_id).first()
     
+    practitioner_info = {
+        "id": practitioner.id if practitioner else None,
+        "name": practitioner.name if practitioner else "Unknown",
+    }
+
     return PractitionerUserResponse(
         id=user.id,
-        practitioner_id=user.practitioner_id,
         email=user.email,
-        is_active=user.is_active,
+        practitioner=practitioner_info,
         last_login=user.last_login,
-        practitioner_name=practitioner.name if practitioner else "Unknown"
+        created_at=user.created_at
     )
 
 
