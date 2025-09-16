@@ -2,6 +2,8 @@ import logging
 import sys
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.sessions import SessionMiddleware
+from sqladmin import Admin
 
 # ==============================================================================
 # CONFIGURATION DU LOGGING
@@ -23,6 +25,16 @@ if not root_logger.handlers:
 
 # ==============================================================================
 from app.routers import bookings, availability, services, questionnaires, daily_limits, rooms, admin, auth, backoffice
+from app.core.database import engine
+from app.core.config import settings
+from app.admin_views import (
+    ServiceAdmin,
+    ServiceCategoryAdmin,
+    PractitionerAdmin,
+    RoomAdmin,
+    BookingAdmin,
+)
+from app.admin_auth import AdminAuth
 
 app = FastAPI(
     title="DouxCeMoman Backend - Système de Réservation",
@@ -38,6 +50,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Sessions (nécessaire pour l'authentification SQLAdmin)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.secret_key,
+    session_cookie="admin_session",
+)
+
 app.include_router(bookings.router)
 app.include_router(availability.router)
 app.include_router(services.router)
@@ -47,3 +66,19 @@ app.include_router(rooms.router)
 app.include_router(admin.router)
 app.include_router(auth.router)
 app.include_router(backoffice.router)
+
+# ==============================================================================
+# SQLAdmin - Interface d'administration
+# Montée sous /api/_admin pour éviter le conflit avec les routes /api/admin
+# ==============================================================================
+admin_ui = Admin(
+    app,
+    engine,
+    base_url="/_admin",
+    authentication_backend=AdminAuth(),
+)
+admin_ui.add_view(ServiceAdmin)
+admin_ui.add_view(ServiceCategoryAdmin)
+admin_ui.add_view(PractitionerAdmin)
+admin_ui.add_view(RoomAdmin)
+admin_ui.add_view(BookingAdmin)

@@ -31,6 +31,10 @@ class Settings:
         self.access_token_expire_minutes: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30"))
         self.refresh_token_expire_days: int = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
 
+        # Admin UI access control: comma-separated emails allowed to access SQLAdmin
+        admins_env = os.getenv("ADMIN_EMAILS", "")
+        self.admin_emails = [e.strip().lower() for e in admins_env.split(",") if e.strip()]
+
 
 # Instance globale des settings
 settings = Settings()
