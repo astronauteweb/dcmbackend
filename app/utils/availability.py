@@ -48,11 +48,13 @@ def generate_weekly_availabilities(
     availabilities = []
     weekday_numbers = [get_weekday_number(day) for day in days_of_week]
     
-    # Pattern de récurrence pour stockage
+    # Pattern de récurrence pour stockage (inclut bornes de validité)
     recurrence_pattern = {
         "type": "weekly",
         "days_of_week": [day.value for day in days_of_week],
-        "time_slots": [{"start": slot.start_time.isoformat(), "end": slot.end_time.isoformat()} for slot in time_slots]
+        "time_slots": [{"start": slot.start_time.isoformat(), "end": slot.end_time.isoformat()} for slot in time_slots],
+        "start_date": start_date.isoformat(),
+        "end_date": end_date.isoformat() if end_date else None,
     }
     
     current_date = start_date
