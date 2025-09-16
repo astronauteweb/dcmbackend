@@ -75,7 +75,7 @@ admin_ui = Admin(
     app,
     engine,
     base_url="/_admin",
-    authentication_backend=AdminAuth(),
+    authentication_backend=AdminAuth(secret_key=settings.secret_key),
 )
 admin_ui.add_view(ServiceAdmin)
 admin_ui.add_view(ServiceCategoryAdmin)

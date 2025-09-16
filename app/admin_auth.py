@@ -2,7 +2,6 @@ from typing import Optional
 
 from fastapi import Request
 from sqladmin.authentication import AuthenticationBackend
-from starlette.responses import RedirectResponse
 
 from app.core.database import SessionLocal
 from app.core.config import settings
@@ -15,8 +14,9 @@ class AdminAuth(AuthenticationBackend):
     Stores the access token in the Starlette session under 'admin_token'.
     """
 
-    def __init__(self, login_path: str = "/_admin/login") -> None:
-        super().__init__()
+    def __init__(self, secret_key: str, login_path: str = "/_admin/login") -> None:
+        # SQLAdmin AuthenticationBackend requires a secret_key for signing session data
+        super().__init__(secret_key=secret_key)
         self.auth_service = AuthService()
         self.login_path = login_path
 
