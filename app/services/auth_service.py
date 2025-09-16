@@ -3,6 +3,7 @@ from typing import Optional, Dict, Any
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException, status
 from app.models import PractitionerUser, AuthSession, AuditLog
 from app.models import Practitioner
@@ -279,6 +280,13 @@ class AuthService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Email already registered"
             )
+        # Vérifier qu'un compte n'existe pas déjà pour ce praticien (relation 1-1)
+        existing_by_practitioner = db.query(PractitionerUser).filter(PractitionerUser.practitioner_id == practitioner_id).first()
+        if existing_by_practitioner:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Practitioner already has a user account"
+            )
         
         # Créer l'utilisateur
         password_hash = self.get_password_hash(password)
@@ -288,9 +296,16 @@ class AuthService:
             password_hash=password_hash,
             is_active=True
         )
-        
-        db.add(user)
-        db.commit()
-        db.refresh(user)
+        try:
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+        except IntegrityError as e:
+            db.rollback()
+            # Retourner une erreur claire plutôt qu'un 500
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="User creation failed due to unique constraint (email or practitioner already registered)"
+            )
         
         return user
