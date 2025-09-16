@@ -15,6 +15,7 @@ def get_rooms(db: Session = Depends(get_db)):
             "id": room.id,
             "name": room.name,
             "description": room.description,
+            "room_type": room.room_type.value if hasattr(room.room_type, 'value') else str(room.room_type),
             "capacity": room.capacity,
             "is_active": room.is_active
         }
@@ -32,6 +33,7 @@ def get_room_by_id(room_id: int, db: Session = Depends(get_db)):
         "id": room.id,
         "name": room.name,
         "description": room.description,
+        "room_type": room.room_type.value if hasattr(room.room_type, 'value') else str(room.room_type),
         "capacity": room.capacity,
         "is_active": room.is_active
     }

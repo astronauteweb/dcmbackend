@@ -5,8 +5,8 @@ from datetime import datetime, date
 from app.core.database import get_db
 from app.routers.auth import get_current_user
 from app.models import PractitionerUser
-from app.models import Booking, Practitioner, Service, Room
-from app.schemas import BookingResponse, PractitionerInfo, ServiceInfo
+from app.models import Booking, Practitioner, Service, Room, Availability
+from app.schemas import BookingResponse, PractitionerInfo, ServiceInfo, AvailabilityOut
 from app.services.auth_service import AuthService
 from app.services.room_service import RoomService
 
@@ -14,10 +14,68 @@ router = APIRouter(prefix="/backoffice", tags=["backoffice"])
 auth_service = AuthService()
 
 
+@router.get("/practitioners", response_model=List[PractitionerInfo])
+async def get_all_practitioners(
+    current_user: PractitionerUser = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Récupérer la liste de tous les praticiens pour les filtres du back-office.
+    """
+    practitioners = db.query(Practitioner).filter(Practitioner.is_active == True).all()
+    return [PractitionerInfo(id=p.id, name=p.name) for p in practitioners]
+
+
+@router.get("/availabilities", response_model=List[AvailabilityOut])
+def get_availabilities(
+    practitioner_id: Optional[int] = None,
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
+    db: Session = Depends(get_db)
+):
+    """
+    Récupère les disponibilités avec filtres optionnels.
+    """
+    query = db.query(Availability)
+
+    if practitioner_id:
+        query = query.filter(Availability.practitioner_id == practitioner_id)
+    
+    if start_date:
+        query = query.filter(Availability.start_datetime >= start_date)
+
+    if end_date:
+        query = query.filter(Availability.end_datetime <= end_date)
+
+    return query.order_by(Availability.start_datetime).all()
+
+@router.delete("/availabilities/{availability_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_availability(
+    availability_id: int,
+    db: Session = Depends(get_db)
+):
+    """
+    Supprime une disponibilité spécifique.
+    """
+    availability = db.query(Availability).filter(Availability.id == availability_id).first()
+    if not availability:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Availability not found"
+        )
+    
+    db.delete(availability)
+    db.commit()
+    
+    return
+
+
 @router.get("/bookings", response_model=List[BookingResponse])
 async def get_practitioner_bookings(
     start_date: Optional[str] = Query(None, description="Date de début (YYYY-MM-DD)"),
     end_date: Optional[str] = Query(None, description="Date de fin (YYYY-MM-DD)"),
+    practitioner_ids: Optional[List[int]] = Query(None, description="Liste d'IDs de praticiens pour filtrer les réservations"),
+    include_all: Optional[bool] = Query(False, description="Inclure toutes les réservations de tous les praticiens"),
     current_user: PractitionerUser = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -34,15 +92,16 @@ async def get_practitioner_bookings(
             success=True
         )
         
-        # Construire la requête de base - filtrer par praticien connecté
-        # Inclure les relations service pour éviter les requêtes N+1
-        query = db.query(Booking).join(
-            Booking.practitioners
-        ).join(
-            Booking.service
-        ).filter(
-            Practitioner.id == current_user.practitioner_id
-        )
+        # Construire la requête de base
+        query = db.query(Booking).join(Booking.practitioners).join(Booking.service)
+
+        # Filtrer par praticien(s)
+        if practitioner_ids:
+            # Si une liste d'IDs est fournie, filtrer sur ces IDs
+            query = query.filter(Practitioner.id.in_(practitioner_ids))
+        elif not include_all:
+            # Comportement par défaut : filtrer par le praticien connecté (sauf si include_all=True)
+            query = query.filter(Practitioner.id == current_user.practitioner_id)
         
         # Appliquer les filtres de date si fournis
         if start_date:

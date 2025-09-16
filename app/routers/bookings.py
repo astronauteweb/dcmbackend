@@ -64,8 +64,15 @@ def create_booking(
     Crée une nouvelle réservation.
     """
     import logging
-    import json
-    logger = logging.getLogger(__name__)
+    import sys
+    # Configuration forcée du logger pour le débogage
+    logger = logging.getLogger()
+    logger.setLevel(logging.INFO)
+    if not logger.handlers:
+        handler = logging.StreamHandler(sys.stdout)
+        formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+        handler.setFormatter(formatter)
+        logger.addHandler(handler)
     
     try:
         logger.info(f"Booking request - Service ID: {booking_request.service_id}, Start: {booking_request.start_time}")
