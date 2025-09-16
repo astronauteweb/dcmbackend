@@ -39,6 +39,12 @@ class Practitioner(Base):
     bookings = relationship("Booking", secondary="booking_practitioners", back_populates="practitioners")
     user_account = relationship("PractitionerUser", back_populates="practitioner", uselist=False)
 
+    def __str__(self) -> str:
+        return self.name or f"Practitioner #{self.id}"
+
+    def __repr__(self) -> str:
+        return self.__str__()
+
 class ServiceCategory(Base):
     __tablename__ = "service_categories"
     
@@ -52,6 +58,12 @@ class ServiceCategory(Base):
     # Relations
     services = relationship("Service", back_populates="category")
 
+    def __str__(self) -> str:
+        return self.name or f"Category #{self.id}"
+
+    def __repr__(self) -> str:
+        return self.__str__()
+
 class Room(Base):
     __tablename__ = "rooms"
     
@@ -64,6 +76,12 @@ class Room(Base):
     
     # Relations
     bookings = relationship("Booking", back_populates="room")
+
+    def __str__(self) -> str:
+        return self.name or f"Room #{self.id}"
+
+    def __repr__(self) -> str:
+        return self.__str__()
 
 class Service(Base):
     __tablename__ = "services"
@@ -88,6 +106,12 @@ class Service(Base):
     # Relations
     category = relationship("ServiceCategory", back_populates="services")
     bookings = relationship("Booking", back_populates="service")
+
+    def __str__(self) -> str:
+        return self.name or f"Service #{self.id}"
+
+    def __repr__(self) -> str:
+        return self.__str__()
 
 class StartupPeriodConfig(Base):
     __tablename__ = "startup_period_config"
@@ -211,6 +235,16 @@ class Booking(Base):
     gift_voucher = relationship("GiftVoucher", foreign_keys="[Booking.gift_voucher_id]")
     questionnaire_response = relationship("QuestionnaireResponse", back_populates="booking", uselist=False)
 
+    def __str__(self) -> str:
+        try:
+            service_name = self.service.name if getattr(self, "service", None) else "Service"
+            return f"{service_name} – {self.start_datetime:%Y-%m-%d %H:%M}"
+        except Exception:
+            return f"Booking #{self.id}"
+
+    def __repr__(self) -> str:
+        return self.__str__()
+
 # Table d'association pour les praticiens assignés à une réservation
 from sqlalchemy import Table
 booking_practitioners = Table(
@@ -235,6 +269,7 @@ class PractitionerUser(Base):
     email = Column(String, nullable=False, unique=True, index=True)
     password_hash = Column(String, nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
+    is_admin = Column(Boolean, default=False, nullable=False)
     last_login = Column(DateTime, nullable=True)
     failed_login_attempts = Column(Integer, default=0, nullable=False)
     locked_until = Column(DateTime, nullable=True)
