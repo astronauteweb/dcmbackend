@@ -12,6 +12,7 @@ from app.models import Practitioner
 from typing import Optional
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
+
 security = HTTPBearer()
 auth_service = AuthService()
 
@@ -227,7 +228,7 @@ async def get_profile(
     )
 
 
-@router.post("/create-user", response_model=PractitionerUserResponse)
+@router.post("/create-user")
 async def create_practitioner_user(
     user_data: CreatePractitionerUserRequest,
     db: Session = Depends(get_db)
@@ -239,17 +240,22 @@ async def create_practitioner_user(
     user = auth_service.create_practitioner_user(
         db, user_data.practitioner_id, user_data.email, user_data.password
     )
-    
+
     practitioner = db.query(Practitioner).filter(Practitioner.id == user.practitioner_id).first()
-    
-    return PractitionerUserResponse(
-        id=user.id,
-        practitioner_id=user.practitioner_id,
-        email=user.email,
-        is_active=user.is_active,
-        last_login=user.last_login,
-        practitioner_name=practitioner.name if practitioner else "Unknown"
-    )
+
+    practitioner_info = {
+        "id": practitioner.id if practitioner else None,
+        "name": practitioner.name if practitioner else "Unknown",
+    }
+
+    # Return plain dict to avoid response_model validation mismatch
+    return {
+        "id": user.id,
+        "email": user.email,
+        "practitioner": practitioner_info,
+        "last_login": user.last_login,
+        "created_at": user.created_at,
+    }
 
 
 @router.post("/change-password")

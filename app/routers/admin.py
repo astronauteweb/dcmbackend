@@ -7,6 +7,7 @@ import os
 
 from app.core.database import get_db
 from app.models import ServiceCategory, Service, Practitioner, Room, StartupPeriodConfig
+from app.models import PractitionerUser, AuthSession, AuditLog
 from app.services.auth_service import AuthService
 
 # Import du script de population
@@ -154,4 +155,42 @@ def reset_reference_data(confirm: bool = False, db: Session = Depends(get_db)):
         raise HTTPException(
             status_code=500,
             detail=f"Erreur lors de la suppression: {str(e)}"
+        )
+
+
+@router.delete("/auth/clear-users")
+def clear_practitioner_users(confirm: bool = False, db: Session = Depends(get_db)):
+    """
+    ⚠️ DANGER: Supprime tous les comptes back-office praticiens et leurs dépendances.
+    Ordre: auth_sessions -> audit_logs -> practitioner_users
+    Nécessite `?confirm=true`.
+    """
+    if not confirm:
+        raise HTTPException(
+            status_code=400,
+            detail="Confirmation requise. Ajoutez ?confirm=true pour confirmer la suppression."
+        )
+
+    try:
+        # Supprimer les dépendances d'abord
+        deleted_sessions = db.query(AuthSession).delete()
+        deleted_audits = db.query(AuditLog).delete()
+        deleted_users = db.query(PractitionerUser).delete()
+
+        db.commit()
+
+        return {
+            "success": True,
+            "message": "Comptes back-office et dépendances supprimés avec succès",
+            "data": {
+                "auth_sessions_deleted": deleted_sessions,
+                "audit_logs_deleted": deleted_audits,
+                "practitioner_users_deleted": deleted_users,
+            }
+        }
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail=f"Erreur lors de la suppression des comptes back-office: {str(e)}"
         )
