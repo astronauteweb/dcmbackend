@@ -2,7 +2,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import List, Optional
 from sqlalchemy.orm import Session
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, or_, func
 
 from app.models import Practitioner, Service, Availability, TimeOff, Booking, BookingStatus, AvailabilityType
 from app.services.room_service import RoomService
@@ -103,6 +103,48 @@ class BookingService:
 
         return True
 
+    def _get_least_busy_practitioners(
+        self,
+        available_practitioner_ids: List[int],
+        num_required: int,
+        booking_date: datetime
+    ) -> List[int]:
+        """
+        From a list of available practitioners, find the ones with the fewest bookings
+        in the week of the requested booking.
+        """
+        if not available_practitioner_ids:
+            return []
+
+        # Determine the start and end of the week for the booking_date
+        start_of_week = booking_date.date() - timedelta(days=booking_date.weekday())
+        end_of_week = start_of_week + timedelta(days=6)
+
+        # Initialize workload for all available practitioners
+        practitioner_workload = {p_id: 0 for p_id in available_practitioner_ids}
+
+        # Query to get booking counts for the specified practitioners within the week
+        workload_query = self.db.query(
+            Practitioner.id,
+            func.count(Booking.id)
+        ).join(
+            Booking.practitioners
+        ).filter(
+            Practitioner.id.in_(available_practitioner_ids),
+            Booking.start_datetime >= datetime.combine(start_of_week, datetime.min.time()),
+            Booking.end_datetime <= datetime.combine(end_of_week, datetime.max.time()),
+            Booking.status == BookingStatus.CONFIRMED
+        ).group_by(Practitioner.id).all()
+
+        for p_id, count in workload_query:
+            if p_id in practitioner_workload:
+                practitioner_workload[p_id] = count
+
+        # Sort practitioners by their workload (ascending), then by ID for deterministic tie-breaking
+        sorted_practitioner_ids = sorted(practitioner_workload.keys(), key=lambda p_id: (practitioner_workload[p_id], p_id))
+
+        return sorted_practitioner_ids[:num_required]
+
     def assign_practitioners_for_booking(
         self,
         service_id: int,
@@ -113,18 +155,23 @@ class BookingService:
         if not service:
             return None
 
-        practitioners = self.db.query(Practitioner).order_by(Practitioner.id).filter(Practitioner.is_active == True).all()
+        practitioners = self.db.query(Practitioner).filter(Practitioner.is_active == True).all()
 
         buffer_start = start_time - timedelta(minutes=service.buffer_before_minutes)
         buffer_end = end_time + timedelta(minutes=service.buffer_after_minutes)
 
-        available_practitioners = []
+        available_practitioner_ids = []
         for p in practitioners:
             if self._is_practitioner_available(p.id, buffer_start, buffer_end):
-                available_practitioners.append(p.id)
+                available_practitioner_ids.append(p.id)
 
-        if len(available_practitioners) >= service.requires_practitioners:
-            assigned_ids = available_practitioners[:service.requires_practitioners]
+        if len(available_practitioner_ids) >= service.requires_practitioners:
+            # New logic: get the least busy practitioners instead of the first available
+            assigned_ids = self._get_least_busy_practitioners(
+                available_practitioner_ids=available_practitioner_ids,
+                num_required=service.requires_practitioners,
+                booking_date=start_time
+            )
             return assigned_ids
 
         return None
