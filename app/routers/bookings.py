@@ -127,7 +127,16 @@ def create_booking(
         
         db.add(new_booking)
         db.flush()  # Pour obtenir l'ID
-        
+
+        # Utiliser le bon cadeau si fourni
+        if booking_request.voucher_number:
+            from app.services.gift_voucher_service import GiftVoucherService
+            voucher_service = GiftVoucherService(db)
+            use_result = voucher_service.use_voucher(booking_request.voucher_number, new_booking.id)
+            if not use_result.get("success"):
+                db.rollback()
+                raise HTTPException(status_code=409, detail=use_result.get("error", "Erreur lors de l'utilisation du bon cadeau"))
+
         # Assigner les praticiens
         practitioners = db.query(Practitioner).filter(
             Practitioner.id.in_(assigned_practitioners)
