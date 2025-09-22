@@ -251,6 +251,32 @@ class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str
 
+class GiftVoucherBase(BaseModel):
+    amount_cents: int
+    service_id: Optional[int] = None
+    purchaser_firstname: str
+    purchaser_name: str
+    purchaser_email: EmailStr
+    purchaser_phone: Optional[str] = None
+    recipient_name: Optional[str] = None
+    recipient_email: Optional[EmailStr] = None
+    personal_message: Optional[str] = None
+
+class GiftVoucherCreate(GiftVoucherBase):
+    validity_months: int = 9
+
+class GiftVoucherOut(GiftVoucherBase):
+    id: int
+    voucher_number: str
+    status: str
+    created_at: datetime
+    expires_at: date
+    used_at: Optional[datetime] = None
+    service: Optional[ServiceOut] = None
+
+    class Config:
+        from_attributes = True
+
 class AuditLogResponse(BaseModel):
     id: int
     action: str

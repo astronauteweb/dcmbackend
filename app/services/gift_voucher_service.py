@@ -9,7 +9,7 @@ from datetime import datetime, date, timedelta
 from sqlalchemy.orm import Session
 from sqlalchemy import and_, or_
 
-from app.models import GiftVoucher, GiftVoucherStatus, Booking
+from app.models import GiftVoucher, GiftVoucherStatus, Booking, Service
 
 
 class GiftVoucherService:
@@ -48,6 +48,8 @@ class GiftVoucherService:
     def create_gift_voucher(
         self,
         amount_cents: int,
+        service_id: Optional[int],
+        purchaser_firstname: str,
         purchaser_name: str,
         purchaser_email: str,
         purchaser_phone: Optional[str] = None,
@@ -61,6 +63,8 @@ class GiftVoucherService:
         
         Args:
             amount_cents: Montant en centimes
+            service_id: ID du service pour lequel le bon est valable
+            purchaser_firstname: Prénom de l'acheteur
             purchaser_name: Nom de l'acheteur
             purchaser_email: Email de l'acheteur
             purchaser_phone: Téléphone de l'acheteur (optionnel)
@@ -78,16 +82,18 @@ class GiftVoucherService:
         gift_voucher = GiftVoucher(
             voucher_number=voucher_number,
             amount_cents=amount_cents,
+            service_id=service_id,
             status=GiftVoucherStatus.VALID,
             created_at=datetime.now(),
             expires_at=expires_at,
+            purchaser_firstname=purchaser_firstname,
             purchaser_name=purchaser_name,
             purchaser_email=purchaser_email,
             purchaser_phone=purchaser_phone,
             recipient_name=recipient_name,
             recipient_email=recipient_email,
             personal_message=personal_message,
-            payment_status="pending"
+            payment_status="paid"
         )
         
         self.db.add(gift_voucher)
@@ -110,12 +116,45 @@ class GiftVoucherService:
             GiftVoucher.voucher_number == voucher_number.upper()
         ).first()
     
-    def validate_voucher(self, voucher_number: str) -> dict:
+    def get_voucher_with_service(self, voucher_number: str) -> dict:
+        """
+        Récupère un bon cadeau avec les informations du service associé
+        
+        Args:
+            voucher_number: Numéro du bon cadeau
+            
+        Returns:
+            Dictionnaire avec le bon cadeau et le service, ou None si non trouvé
+        """
+        voucher = self.db.query(GiftVoucher).filter(
+            GiftVoucher.voucher_number == voucher_number.upper()
+        ).first()
+        
+        if not voucher:
+            return {
+                "found": False,
+                "error": "Bon cadeau non trouvé"
+            }
+        
+        # Récupérer le service associé
+        service = None
+        if voucher.service_id:
+            service = self.db.query(Service).filter(Service.id == voucher.service_id).first()
+        
+        return {
+            "found": True,
+            "voucher": voucher,
+            "service": service,
+            "is_valid": voucher.status == GiftVoucherStatus.VALID and voucher.expires_at >= date.today() and voucher.payment_status == "paid"
+        }
+    
+    def validate_voucher(self, voucher_number: str, service_id: Optional[int] = None) -> dict:
         """
         Valide un bon cadeau pour utilisation
         
         Args:
             voucher_number: Numéro du bon cadeau
+            service_id: ID du service pour lequel on veut utiliser le bon (optionnel)
             
         Returns:
             Dictionnaire avec les informations de validation
@@ -168,11 +207,22 @@ class GiftVoucherService:
                 "payment_status": voucher.payment_status
             }
         
+        # Vérifier la correspondance du service si spécifié
+        if service_id is not None and voucher.service_id != service_id:
+            return {
+                "valid": False,
+                "error": "Ce bon cadeau n'est pas valable pour ce service",
+                "voucher": voucher,
+                "voucher_service_id": voucher.service_id,
+                "requested_service_id": service_id
+            }
+        
         return {
             "valid": True,
             "voucher": voucher,
             "amount_cents": voucher.amount_cents,
-            "expires_at": voucher.expires_at
+            "expires_at": voucher.expires_at,
+            "service_id": voucher.service_id
         }
     
     def use_voucher(self, voucher_number: str, booking_id: int) -> dict:
