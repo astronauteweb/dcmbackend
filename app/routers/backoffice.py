@@ -471,6 +471,48 @@ async def get_dashboard_stats(
             Booking.status == BookingStatus.CANCELED
         ).count()
         
+        # Statistiques des bons cadeaux
+        from app.models import GiftVoucher, GiftVoucherStatus
+        
+        # Bons cadeaux valides en attente d'utilisation
+        valid_vouchers = db.query(GiftVoucher).filter(
+            GiftVoucher.status == GiftVoucherStatus.VALID,
+            GiftVoucher.payment_status == "paid",
+            GiftVoucher.expires_at >= today
+        ).count()
+        
+        # Bons cadeaux utilisés ce mois
+        used_vouchers_month = db.query(GiftVoucher).filter(
+            GiftVoucher.status == GiftVoucherStatus.USED,
+            func.date(GiftVoucher.used_at) >= month_start
+        ).count()
+        
+        # Bons cadeaux expirés ce mois
+        expired_vouchers_month = db.query(GiftVoucher).filter(
+            GiftVoucher.status == GiftVoucherStatus.EXPIRED,
+            func.date(GiftVoucher.expires_at) >= month_start,
+            func.date(GiftVoucher.expires_at) <= today
+        ).count()
+        
+        # Prochaines réservations (7 prochains jours)
+        next_week = today + timedelta(days=7)
+        upcoming_bookings = base_query.filter(
+            func.date(Booking.start_datetime) > today,
+            func.date(Booking.start_datetime) <= next_week,
+            Booking.status == BookingStatus.CONFIRMED
+        ).order_by(Booking.start_datetime).limit(5).all()
+        
+        upcoming_list = []
+        for booking in upcoming_bookings:
+            upcoming_list.append({
+                "id": booking.id,
+                "customer_name": booking.customer_name,
+                "service_name": booking.service.name if booking.service else "Service inconnu",
+                "start_time": booking.start_datetime.isoformat(),
+                "date": booking.start_datetime.strftime("%d/%m/%Y"),
+                "time": booking.start_datetime.strftime("%H:%M")
+            })
+        
         # Log de l'action
         auth_service.log_action(
             db, current_user.id, "VIEW_DASHBOARD",
@@ -482,6 +524,10 @@ async def get_dashboard_stats(
             "week_bookings": week_bookings,
             "month_bookings": month_bookings,
             "canceled_bookings": canceled_bookings,
+            "valid_vouchers": valid_vouchers,
+            "used_vouchers_month": used_vouchers_month,
+            "expired_vouchers_month": expired_vouchers_month,
+            "upcoming_bookings": upcoming_list,
             "practitioner_name": current_user.practitioner.name
         }
         

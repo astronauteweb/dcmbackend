@@ -1,5 +1,7 @@
-from sqladmin import ModelView
-from app.models import Service, Practitioner, Room, Booking, ServiceCategory
+from sqladmin import ModelView, action
+from fastapi import Request
+from fastapi.responses import RedirectResponse
+from app.models import Service, Practitioner, Room, Booking, ServiceCategory, GiftVoucher
 
 
 class ServiceAdmin(ModelView, model=Service):
@@ -179,3 +181,48 @@ class BookingAdmin(ModelView, model=Booking):
         "room": {"fields": ("name",)},
         "practitioners": {"fields": ("name",)},
     }
+
+
+class GiftVoucherAdmin(ModelView, model=GiftVoucher):
+    name = "Bon Cadeau"
+    name_plural = "Bons Cadeaux"
+    icon = "fa-solid fa-gift"
+    column_list = [
+        "voucher_number",
+        "status",
+        "payment_status",
+        "purchaser_firstname",
+        "purchaser_name",
+        "amount_cents",
+        "expires_at",
+    ]
+    column_searchable_list = ["voucher_number", "purchaser_name", "purchaser_email", "purchaser_firstname"]
+    # column_filters = []  # Disabled for now due to SQLAdmin compatibility issues
+    column_labels = {
+        "voucher_number": "Numéro",
+        "status": "Statut",
+        "payment_status": "Paiement",
+        "purchaser_firstname": "Prénom Acheteur",
+        "purchaser_name": "Nom Acheteur",
+        "amount_cents": "Montant (cts)",
+        "expires_at": "Expire le",
+    }
+    column_formatters = {
+        "status": lambda m, a: m.status.value if m.status else "-",
+    }
+
+    @action(
+        name="mark_as_paid",
+        label="Marquer comme Payé",
+        confirmation_message="Êtes-vous sûr de vouloir marquer ces bons comme payés ?",
+        add_in_list=True,
+    )
+    async def mark_as_paid(self, request: Request):
+        pks = request.query_params.get("pks", "").split(",")
+        if pks:
+            for pk in pks:
+                model = await self.get_object_for_edit(pk)
+                if model and model.payment_status != "paid":
+                    model.payment_status = "paid"
+                    await self.session.commit()
+        return RedirectResponse(request.url.path)

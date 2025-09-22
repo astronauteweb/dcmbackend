@@ -24,7 +24,7 @@ if not root_logger.handlers:
     root_logger.addHandler(stream_handler)
 
 # ==============================================================================
-from app.routers import bookings, availability, services, questionnaires, daily_limits, rooms, admin, auth, backoffice
+from app.routers import bookings, availability, services, questionnaires, daily_limits, rooms, admin, auth, backoffice, gift_vouchers
 from app.core.database import engine
 from app.core.config import settings
 from app.admin_views import (
@@ -33,6 +33,7 @@ from app.admin_views import (
     PractitionerAdmin,
     RoomAdmin,
     BookingAdmin,
+    GiftVoucherAdmin,
 )
 from app.admin_auth import AdminAuth
 
@@ -66,6 +67,7 @@ app.include_router(rooms.router)
 app.include_router(admin.router)
 app.include_router(auth.router)
 app.include_router(backoffice.router)
+app.include_router(gift_vouchers.router)
 
 # ==============================================================================
 # SQLAdmin - Interface d'administration
@@ -82,3 +84,4 @@ admin_ui.add_view(ServiceCategoryAdmin)
 admin_ui.add_view(PractitionerAdmin)
 admin_ui.add_view(RoomAdmin)
 admin_ui.add_view(BookingAdmin)
+admin_ui.add_view(GiftVoucherAdmin)
