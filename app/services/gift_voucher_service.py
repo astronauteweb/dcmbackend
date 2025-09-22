@@ -242,6 +242,14 @@ class GiftVoucherService:
             return validation
         
         voucher = validation["voucher"]
+
+        # Vérifier si le bon est déjà associé à une réservation
+        if voucher.booking_id is not None:
+            return {
+                "valid": False,
+                "error": "Bon cadeau déjà réservé pour une autre séance",
+                "voucher": voucher
+            }
         
         # Marquer comme utilisé
         voucher.status = GiftVoucherStatus.USED

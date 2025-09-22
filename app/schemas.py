@@ -65,6 +65,7 @@ class CreateBookingRequest(BaseModel):
     customer_email: str
     customer_phone: Optional[str] = None
     notes: Optional[str] = None
+    voucher_number: Optional[str] = None
 
 class PractitionerInfo(BaseModel):
     id: int
