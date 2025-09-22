@@ -108,22 +108,24 @@ def create_gift_voucher(
     """
     Crée un nouveau bon cadeau
     """
-    gift_voucher_service = GiftVoucherService(db)
-    
-    voucher = gift_voucher_service.create_gift_voucher(
-        amount_cents=voucher_data.amount_cents,
-        service_id=voucher_data.service_id,
-        purchaser_firstname=voucher_data.purchaser_firstname,
-        purchaser_name=voucher_data.purchaser_name,
-        purchaser_email=voucher_data.purchaser_email,
-        purchaser_phone=voucher_data.purchaser_phone,
-        recipient_name=voucher_data.recipient_name,
-        recipient_email=voucher_data.recipient_email,
-        personal_message=voucher_data.personal_message,
-        validity_months=voucher_data.validity_months
-    )
-    
-    return voucher
+    try:
+        gift_voucher_service = GiftVoucherService(db)
+        voucher = gift_voucher_service.create_gift_voucher(
+            amount_cents=voucher_data.amount_cents,
+            service_id=voucher_data.service_id,
+            purchaser_firstname=voucher_data.purchaser_firstname,
+            purchaser_name=voucher_data.purchaser_name,
+            purchaser_email=voucher_data.purchaser_email,
+            purchaser_phone=voucher_data.purchaser_phone,
+            recipient_name=voucher_data.recipient_name,
+            recipient_email=voucher_data.recipient_email,
+            personal_message=voucher_data.personal_message,
+            validity_months=voucher_data.validity_months
+        )
+        return voucher
+    except Exception as e:
+        # Retourner une erreur JSON claire pour éviter les erreurs de parsing côté frontend
+        raise HTTPException(status_code=500, detail=f"Gift voucher creation failed: {str(e)}")
 
 
 @router.get("/{voucher_number}", response_model=GiftVoucherResponse)
