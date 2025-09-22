@@ -71,6 +71,10 @@ class VoucherUsage(BaseModel):
     used_at: Optional[str] = None
 
 
+class VoucherUseRequest(BaseModel):
+    booking_id: int
+
+
 class VoucherStatistics(BaseModel):
     total_vouchers: int
     valid_vouchers: int
@@ -267,14 +271,14 @@ def validate_gift_voucher(
 @router.post("/{voucher_number}/use", response_model=VoucherUsage)
 def use_gift_voucher(
     voucher_number: str,
-    booking_id: int,
+    request: VoucherUseRequest,
     db: Session = Depends(get_db)
 ):
     """
     Utilise un bon cadeau pour une réservation
     """
     gift_voucher_service = GiftVoucherService(db)
-    result = gift_voucher_service.use_voucher(voucher_number, booking_id)
+    result = gift_voucher_service.use_voucher(voucher_number, request.booking_id)
     
     voucher_response = None
     if result.get("voucher"):
