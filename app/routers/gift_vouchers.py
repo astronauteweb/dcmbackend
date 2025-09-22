@@ -11,6 +11,7 @@ from typing import Optional, List
 from app.core.database import get_db
 from app.services.gift_voucher_service import GiftVoucherService
 from app.models import GiftVoucherStatus
+from app.schemas import GiftVoucherCreate as SchemaGiftVoucherCreate, GiftVoucherOut
 
 
 router = APIRouter(prefix="/gift-vouchers", tags=["gift-vouchers"])
@@ -18,6 +19,7 @@ router = APIRouter(prefix="/gift-vouchers", tags=["gift-vouchers"])
 
 class GiftVoucherCreate(BaseModel):
     amount_cents: int
+    service_id: int
     purchaser_name: str
     purchaser_email: EmailStr
     purchaser_phone: Optional[str] = None
@@ -31,6 +33,7 @@ class GiftVoucherResponse(BaseModel):
     id: int
     voucher_number: str
     amount_cents: int
+    service_id: Optional[int] = None
     status: str
     created_at: str
     expires_at: str
@@ -78,9 +81,28 @@ class VoucherStatistics(BaseModel):
     conversion_rate: float
 
 
-@router.post("/", response_model=GiftVoucherResponse)
+class ServiceInfo(BaseModel):
+    id: int
+    name: str
+    price: Optional[int] = None
+    duration_minutes: int
+    category_name: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class VoucherWithService(BaseModel):
+    found: bool
+    error: Optional[str] = None
+    voucher: Optional[GiftVoucherResponse] = None
+    service: Optional[ServiceInfo] = None
+    is_valid: bool = False
+
+
+@router.post("/", response_model=GiftVoucherOut)
 def create_gift_voucher(
-    voucher_data: GiftVoucherCreate,
+    voucher_data: SchemaGiftVoucherCreate,
     db: Session = Depends(get_db)
 ):
     """
@@ -90,6 +112,8 @@ def create_gift_voucher(
     
     voucher = gift_voucher_service.create_gift_voucher(
         amount_cents=voucher_data.amount_cents,
+        service_id=voucher_data.service_id,
+        purchaser_firstname=voucher_data.purchaser_firstname,
         purchaser_name=voucher_data.purchaser_name,
         purchaser_email=voucher_data.purchaser_email,
         purchaser_phone=voucher_data.purchaser_phone,
@@ -99,24 +123,7 @@ def create_gift_voucher(
         validity_months=voucher_data.validity_months
     )
     
-    return GiftVoucherResponse(
-        id=voucher.id,
-        voucher_number=voucher.voucher_number,
-        amount_cents=voucher.amount_cents,
-        status=voucher.status.value,
-        created_at=voucher.created_at.isoformat(),
-        expires_at=voucher.expires_at.isoformat(),
-        used_at=voucher.used_at.isoformat() if voucher.used_at else None,
-        purchaser_name=voucher.purchaser_name,
-        purchaser_email=voucher.purchaser_email,
-        purchaser_phone=voucher.purchaser_phone,
-        recipient_name=voucher.recipient_name,
-        recipient_email=voucher.recipient_email,
-        personal_message=voucher.personal_message,
-        payment_status=voucher.payment_status,
-        stripe_payment_intent_id=voucher.stripe_payment_intent_id,
-        booking_id=voucher.booking_id
-    )
+    return voucher
 
 
 @router.get("/{voucher_number}", response_model=GiftVoucherResponse)
@@ -150,6 +157,64 @@ def get_gift_voucher(
         payment_status=voucher.payment_status,
         stripe_payment_intent_id=voucher.stripe_payment_intent_id,
         booking_id=voucher.booking_id
+    )
+
+
+@router.get("/{voucher_number}/with-service", response_model=VoucherWithService)
+def get_gift_voucher_with_service(
+    voucher_number: str,
+    db: Session = Depends(get_db)
+):
+    """
+    Récupère un bon cadeau avec les informations du service associé
+    """
+    gift_voucher_service = GiftVoucherService(db)
+    result = gift_voucher_service.get_voucher_with_service(voucher_number)
+    
+    if not result["found"]:
+        return VoucherWithService(
+            found=False,
+            error=result["error"]
+        )
+    
+    voucher = result["voucher"]
+    service = result["service"]
+    
+    voucher_response = GiftVoucherResponse(
+        id=voucher.id,
+        voucher_number=voucher.voucher_number,
+        amount_cents=voucher.amount_cents,
+        service_id=voucher.service_id,
+        status=voucher.status.value,
+        created_at=voucher.created_at.isoformat(),
+        expires_at=voucher.expires_at.isoformat(),
+        used_at=voucher.used_at.isoformat() if voucher.used_at else None,
+        purchaser_name=voucher.purchaser_name,
+        purchaser_email=voucher.purchaser_email,
+        purchaser_phone=voucher.purchaser_phone,
+        recipient_name=voucher.recipient_name,
+        recipient_email=voucher.recipient_email,
+        personal_message=voucher.personal_message,
+        payment_status=voucher.payment_status,
+        stripe_payment_intent_id=voucher.stripe_payment_intent_id,
+        booking_id=voucher.booking_id
+    )
+    
+    service_response = None
+    if service:
+        service_response = ServiceInfo(
+            id=service.id,
+            name=service.name,
+            price=service.price,
+            duration_minutes=service.duration_minutes,
+            category_name=service.category.name if service.category else None
+        )
+    
+    return VoucherWithService(
+        found=True,
+        voucher=voucher_response,
+        service=service_response,
+        is_valid=result["is_valid"]
     )
 
 
