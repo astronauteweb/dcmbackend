@@ -93,7 +93,7 @@ class GiftVoucherService:
             recipient_name=recipient_name,
             recipient_email=recipient_email,
             personal_message=personal_message,
-            payment_status="paid"
+            payment_status="pending"
         )
         
         self.db.add(gift_voucher)
@@ -102,6 +102,12 @@ class GiftVoucherService:
         
         return gift_voucher
     
+    def get_voucher_by_id(self, voucher_id: int) -> Optional[GiftVoucher]:
+        """
+        Récupère un bon cadeau par son ID
+        """
+        return self.db.query(GiftVoucher).filter(GiftVoucher.id == voucher_id).first()
+
     def get_voucher_by_number(self, voucher_number: str) -> Optional[GiftVoucher]:
         """
         Récupère un bon cadeau par son numéro

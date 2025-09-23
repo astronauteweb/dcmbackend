@@ -113,16 +113,19 @@ def create_booking(
             )
         
         # Créer la réservation
+        # Le statut par défaut est PENDING_HOLD pour bloquer le créneau temporairement.
+        # Le statut passera à CONFIRMED après un paiement réussi.
         new_booking = Booking(
             service_id=booking_request.service_id,
             start_datetime=start_time,
             end_datetime=end_time,
-            status=BookingStatus.CONFIRMED,
+            status=BookingStatus.PENDING_HOLD,  # Changé de CONFIRMED à PENDING_HOLD
             customer_name=booking_request.customer_name,
             customer_email=booking_request.customer_email,
             customer_phone=booking_request.customer_phone,
             notes=booking_request.notes,
-            created_at=datetime.utcnow()
+            created_at=datetime.utcnow(),
+            hold_expires_at=datetime.utcnow() + timedelta(minutes=15)  # Ajout d'une expiration
         )
         
         db.add(new_booking)

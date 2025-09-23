@@ -24,7 +24,7 @@ if not root_logger.handlers:
     root_logger.addHandler(stream_handler)
 
 # ==============================================================================
-from app.routers import bookings, availability, services, questionnaires, daily_limits, rooms, admin, auth, backoffice, gift_vouchers
+from app.routers import bookings, availability, services, questionnaires, daily_limits, rooms, admin, auth, backoffice, gift_vouchers, payments
 from app.core.database import engine
 from app.core.config import settings
 from app.admin_views import (
@@ -45,7 +45,7 @@ app = FastAPI(
 # Autoriser le front en dev (localhost:5173) à accéder à l'API
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://douxcemoman.fr"],
+    allow_origins=["http://localhost:5173", "http://localhost:5174", "http://douxcemoman.fr"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -68,6 +68,7 @@ app.include_router(admin.router)
 app.include_router(auth.router)
 app.include_router(backoffice.router)
 app.include_router(gift_vouchers.router)
+app.include_router(payments.router)
 
 # ==============================================================================
 # SQLAdmin - Interface d'administration

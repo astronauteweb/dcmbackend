@@ -35,6 +35,10 @@ class Settings:
         admins_env = os.getenv("ADMIN_EMAILS", "")
         self.admin_emails = [e.strip().lower() for e in admins_env.split(",") if e.strip()]
 
+        # Stripe
+        self.stripe_secret_key: str = os.getenv("STRIPE_SECRET_KEY", "")
+        self.stripe_webhook_secret: str = os.getenv("STRIPE_WEBHOOK_SECRET", "")
+
 
 # Instance globale des settings
 settings = Settings()
