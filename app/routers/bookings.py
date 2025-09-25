@@ -8,6 +8,8 @@ from app.models import Service, Booking, BookingStatus, Practitioner
 from app.booking_service import BookingService
 from app.services.room_service import RoomService
 from app.schemas import CreateBookingRequest, BookingResponse, SlotResponse, PractitionerInfo
+from app.services.email_service import email_service, EmailServiceError
+from app.services import email_templates
 
 router = APIRouter(tags=["bookings"])
 
@@ -132,6 +134,8 @@ def create_booking(
         db.flush()  # Pour obtenir l'ID
 
         # Utiliser le bon cadeau si fourni
+        voucher_used = False
+        voucher_amount = None
         if booking_request.voucher_number:
             from app.services.gift_voucher_service import GiftVoucherService
             voucher_service = GiftVoucherService(db)
@@ -139,6 +143,13 @@ def create_booking(
             if not use_result.get("success"):
                 db.rollback()
                 raise HTTPException(status_code=409, detail=use_result.get("error", "Erreur lors de l'utilisation du bon cadeau"))
+            new_booking.payment_status = "paid"
+            new_booking.status = BookingStatus.CONFIRMED
+            new_booking.hold_expires_at = None
+            voucher_amount = use_result.get("amount_cents")
+            if voucher_amount is not None:
+                new_booking.amount_paid_cents = voucher_amount
+            voucher_used = True
 
         # Assigner les praticiens
         practitioners = db.query(Practitioner).filter(
@@ -157,6 +168,20 @@ def create_booking(
         
         db.commit()
         db.refresh(new_booking)
+
+        if voucher_used:
+            try:
+                subject, html_body, text_body = email_templates.booking_payment_success_email(new_booking)
+                recipients = [addr for addr in [new_booking.customer_email] if addr]
+                if recipients:
+                    email_service.send_email(
+                        to=recipients,
+                        subject=subject,
+                        html_body=html_body,
+                        text_body=text_body,
+                    )
+            except EmailServiceError as email_exc:
+                logger.error(f"Echec d'envoi de l'email de confirmation pour la réservation {new_booking.id}: {email_exc}")
         
         logger.info(f"Booking créé avec ID: {new_booking.id}")
         logger.info(f"Praticiens assignés: {[p.name for p in new_booking.practitioners]}")
