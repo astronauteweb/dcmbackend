@@ -6,7 +6,11 @@ import json
 
 from app.core.database import get_db
 from app.core.config import settings
-from app.models import Booking, GiftVoucher, BookingStatus
+from app.models import Booking, GiftVoucher, BookingStatus, GiftVoucherStatus
+from app.services.gift_voucher_service import GiftVoucherService
+from app.services.email_service import email_service, EmailServiceError, EmailAttachment
+from app.services import email_templates
+from app.services.voucher_pdf import generate_voucher_pdf
 
 router = APIRouter(prefix="/payments", tags=["payments"])
 
@@ -164,6 +168,29 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Webhook error: {str(e)}")
 
+    def _send_email_safe(
+        subject: str,
+        html_body: str,
+        text_body: str,
+        recipients: List[str],
+        attachments: Optional[List[EmailAttachment]] = None,
+    ) -> None:
+        if not recipients:
+            return
+        try:
+            email_service.send_email(
+                to=recipients,
+                subject=subject,
+                html_body=html_body,
+                text_body=text_body,
+                attachments=attachments,
+            )
+        except EmailServiceError as email_exc:
+            # Do not fail the webhook because of email issues, just log
+            import logging
+
+            logging.getLogger(__name__).error("Email sending failed: %s", email_exc)
+
     if event["type"] == "payment_intent.succeeded":
         payment_intent = event["data"]["object"]
         intent_id = payment_intent["id"]
@@ -177,11 +204,24 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
                 booking.amount_paid_cents = amount
                 booking.status = BookingStatus.CONFIRMED  # Confirmer la réservation
                 db.commit()
+                subject, html_body, text_body = email_templates.booking_payment_success_email(booking)
+                _send_email_safe(subject, html_body, text_body, [booking.customer_email])
         elif p_type == "voucher":
             voucher = db.query(GiftVoucher).filter(GiftVoucher.stripe_payment_intent_id == intent_id).first()
             if voucher:
                 voucher.payment_status = "paid"
+                voucher.status = GiftVoucherStatus.VALID
                 db.commit()
+                pdf_bytes = generate_voucher_pdf(voucher)
+                subject, html_body, text_body = email_templates.voucher_payment_success_email(voucher)
+                recipients = [voucher.purchaser_email]
+                attachment = EmailAttachment(
+                    filename=f"bon-cadeau-{voucher.voucher_number}.pdf",
+                    content=pdf_bytes,
+                    mimetype="application/pdf",
+                )
+                _send_email_safe(subject, html_body, text_body, recipients, attachments=[attachment])
+
         return {"received": True}
 
     if event["type"] == "payment_intent.payment_failed":
@@ -193,12 +233,19 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
             booking = db.query(Booking).filter(Booking.stripe_payment_intent_id == intent_id).first()
             if booking:
                 booking.payment_status = "failed"
+                booking.status = BookingStatus.CANCELED
                 db.commit()
+                subject, html_body, text_body = email_templates.booking_payment_failed_email(booking)
+                _send_email_safe(subject, html_body, text_body, [booking.customer_email])
         elif p_type == "voucher":
             voucher = db.query(GiftVoucher).filter(GiftVoucher.stripe_payment_intent_id == intent_id).first()
             if voucher:
                 voucher.payment_status = "failed"
+                voucher.status = GiftVoucherStatus.EXPIRED
                 db.commit()
+                subject, html_body, text_body = email_templates.voucher_payment_failed_email(voucher)
+                recipients = [voucher.purchaser_email]
+                _send_email_safe(subject, html_body, text_body, recipients)
         return {"received": True}
 
     return {"status": "ignored"}
@@ -331,6 +378,45 @@ async def stripe_payment_intent_details(payment_intent_id: str):
             "created": pi.get("created"),
             "charges": pi.get("charges", {}),
         }
+    except stripe.error.StripeError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.patch("/cancel-intent/{payment_intent_id}")
+async def cancel_payment_intent(payment_intent_id: str, db: Session = Depends(get_db)):
+    """
+    Annule un PaymentIntent Stripe et met à jour le statut local.
+    """
+    if not settings.stripe_secret_key:
+        raise HTTPException(status_code=500, detail="Stripe n'est pas configuré côté serveur")
+    
+    try:
+        # Récupérer le PaymentIntent pour vérifier son statut
+        pi = stripe.PaymentIntent.retrieve(payment_intent_id)
+        
+        # Annuler seulement si le statut le permet
+        if pi.status in ["requires_payment_method", "requires_confirmation", "requires_action", "processing"]:
+            canceled_pi = stripe.PaymentIntent.cancel(payment_intent_id)
+            
+            # Mettre à jour le statut local dans la base
+            metadata = pi.get("metadata", {}) or {}
+            p_type = metadata.get("type")
+            
+            if p_type == "booking":
+                booking = db.query(Booking).filter(Booking.stripe_payment_intent_id == payment_intent_id).first()
+                if booking:
+                    booking.payment_status = "canceled"
+                    db.commit()
+            elif p_type == "voucher":
+                voucher = db.query(GiftVoucher).filter(GiftVoucher.stripe_payment_intent_id == payment_intent_id).first()
+                if voucher:
+                    voucher.payment_status = "canceled"
+                    db.commit()
+            
+            return {"status": "canceled", "payment_intent_id": payment_intent_id}
+        else:
+            return {"status": "not_cancelable", "current_status": pi.status, "payment_intent_id": payment_intent_id}
+            
     except stripe.error.StripeError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

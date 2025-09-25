@@ -38,6 +38,19 @@ class Settings:
         # Stripe
         self.stripe_secret_key: str = os.getenv("STRIPE_SECRET_KEY", "")
         self.stripe_webhook_secret: str = os.getenv("STRIPE_WEBHOOK_SECRET", "")
+        self.stripe_cli_endpoint_secret: Optional[str] = os.getenv("STRIPE_CLI_ENDPOINT_SECRET")
+
+        # Email / SMTP
+        self.smtp_host: Optional[str] = os.getenv("SMTP_HOST")
+        self.smtp_port: int = int(os.getenv("SMTP_PORT", "587"))
+        self.smtp_user: Optional[str] = os.getenv("SMTP_USER")
+        self.smtp_password: Optional[str] = os.getenv("SMTP_PASSWORD")
+        self.smtp_use_tls: bool = os.getenv("SMTP_TLS", "true").lower() == "true"
+        self.email_from: str = os.getenv("EMAIL_FROM", "contact@douxcemoman.fr")
+        self.email_logo_url: Optional[str] = os.getenv("EMAIL_LOGO_URL")
+
+        # Gift voucher delivery
+        self.voucher_download_base_url: Optional[str] = os.getenv("VOUCHER_DOWNLOAD_BASE_URL")
 
 
 # Instance globale des settings

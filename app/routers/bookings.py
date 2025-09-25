@@ -336,10 +336,12 @@ def delete_booking(
 @router.patch("/bookings/{booking_id}/cancel")
 def cancel_booking(
     booking_id: int,
+    cancel_payment_intent: bool = False,
     db: Session = Depends(get_db)
 ):
     """
     Annule une réservation (change le statut à CANCELED).
+    Si cancel_payment_intent=True, annule aussi le PaymentIntent Stripe associé.
     """
     booking = db.query(Booking).filter(Booking.id == booking_id).first()
     if not booking:
@@ -348,7 +350,30 @@ def cancel_booking(
     if booking.status == BookingStatus.CANCELED:
         raise HTTPException(status_code=400, detail="Réservation déjà annulée")
     
+    # Annuler le PaymentIntent Stripe si demandé et présent
+    payment_intent_canceled = False
+    if cancel_payment_intent and booking.stripe_payment_intent_id:
+        try:
+            import stripe
+            from app.core.config import settings
+            
+            if settings.stripe_secret_key:
+                stripe.api_key = settings.stripe_secret_key
+                pi = stripe.PaymentIntent.retrieve(booking.stripe_payment_intent_id)
+                
+                if pi.status in ["requires_payment_method", "requires_confirmation", "requires_action", "processing"]:
+                    stripe.PaymentIntent.cancel(booking.stripe_payment_intent_id)
+                    booking.payment_status = "canceled"
+                    payment_intent_canceled = True
+        except Exception as e:
+            # Log l'erreur mais ne pas faire échouer l'annulation de la réservation
+            print(f"Erreur lors de l'annulation du PaymentIntent: {e}")
+    
     booking.status = BookingStatus.CANCELED
     db.commit()
     
-    return {"message": "Réservation annulée avec succès"}
+    result = {"message": "Réservation annulée avec succès"}
+    if cancel_payment_intent:
+        result["payment_intent_canceled"] = payment_intent_canceled
+    
+    return result
