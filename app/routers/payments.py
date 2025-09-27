@@ -16,6 +16,27 @@ router = APIRouter(prefix="/payments", tags=["payments"])
 
 stripe.api_key = settings.stripe_secret_key
 
+@router.get("/intent/{payment_intent_id}")
+async def get_payment_intent(payment_intent_id: str):
+    """
+    Récupère les détails d'un PaymentIntent depuis Stripe.
+    """
+    if not settings.stripe_secret_key:
+        raise HTTPException(status_code=500, detail="Stripe n'est pas configuré côté serveur")
+    try:
+        payment_intent = stripe.PaymentIntent.retrieve(payment_intent_id)
+        return {
+            "id": payment_intent.id,
+            "status": payment_intent.status,
+            "amount": payment_intent.amount,
+            "currency": payment_intent.currency,
+            "metadata": payment_intent.metadata,
+        }
+    except stripe.error.InvalidRequestError:
+        raise HTTPException(status_code=404, detail="Payment Intent non trouvé")
+    except stripe.error.StripeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 @router.post("/create-intent")
 async def create_payment_intent(
     payload: dict,
