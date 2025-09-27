@@ -132,6 +132,20 @@ def create_gift_voucher(
         raise HTTPException(status_code=500, detail=f"Gift voucher creation failed: {str(e)}")
 
 
+@router.get("/by-id/{voucher_id}", response_model=GiftVoucherOut)
+def get_gift_voucher_by_id(
+    voucher_id: int,
+    db: Session = Depends(get_db)
+):
+    """
+    Récupère un bon cadeau par son ID
+    """
+    gift_voucher_service = GiftVoucherService(db)
+    voucher = gift_voucher_service.get_voucher_by_id(voucher_id)
+    if not voucher:
+        raise HTTPException(status_code=404, detail="Bon cadeau non trouvé")
+    return voucher
+
 @router.get("/{voucher_number}", response_model=GiftVoucherResponse)
 def get_gift_voucher(
     voucher_number: str,

@@ -8,6 +8,8 @@ from app.models import Service, Booking, BookingStatus, Practitioner
 from app.booking_service import BookingService
 from app.services.room_service import RoomService
 from app.schemas import CreateBookingRequest, BookingResponse, SlotResponse, PractitionerInfo
+from app.services.email_service import email_service, EmailServiceError
+from app.services import email_templates
 
 router = APIRouter(tags=["bookings"])
 
@@ -113,22 +115,27 @@ def create_booking(
             )
         
         # Créer la réservation
+        # Le statut par défaut est PENDING_HOLD pour bloquer le créneau temporairement.
+        # Le statut passera à CONFIRMED après un paiement réussi.
         new_booking = Booking(
             service_id=booking_request.service_id,
             start_datetime=start_time,
             end_datetime=end_time,
-            status=BookingStatus.CONFIRMED,
+            status=BookingStatus.PENDING_HOLD,  # Changé de CONFIRMED à PENDING_HOLD
             customer_name=booking_request.customer_name,
             customer_email=booking_request.customer_email,
             customer_phone=booking_request.customer_phone,
             notes=booking_request.notes,
-            created_at=datetime.utcnow()
+            created_at=datetime.utcnow(),
+            hold_expires_at=datetime.utcnow() + timedelta(minutes=15)  # Ajout d'une expiration
         )
         
         db.add(new_booking)
         db.flush()  # Pour obtenir l'ID
 
         # Utiliser le bon cadeau si fourni
+        voucher_used = False
+        voucher_amount = None
         if booking_request.voucher_number:
             from app.services.gift_voucher_service import GiftVoucherService
             voucher_service = GiftVoucherService(db)
@@ -136,6 +143,13 @@ def create_booking(
             if not use_result.get("success"):
                 db.rollback()
                 raise HTTPException(status_code=409, detail=use_result.get("error", "Erreur lors de l'utilisation du bon cadeau"))
+            new_booking.payment_status = "paid"
+            new_booking.status = BookingStatus.CONFIRMED
+            new_booking.hold_expires_at = None
+            voucher_amount = use_result.get("amount_cents")
+            if voucher_amount is not None:
+                new_booking.amount_paid_cents = voucher_amount
+            voucher_used = True
 
         # Assigner les praticiens
         practitioners = db.query(Practitioner).filter(
@@ -154,6 +168,20 @@ def create_booking(
         
         db.commit()
         db.refresh(new_booking)
+
+        if voucher_used:
+            try:
+                subject, html_body, text_body = email_templates.booking_payment_success_email(new_booking)
+                recipients = [addr for addr in [new_booking.customer_email] if addr]
+                if recipients:
+                    email_service.send_email(
+                        to=recipients,
+                        subject=subject,
+                        html_body=html_body,
+                        text_body=text_body,
+                    )
+            except EmailServiceError as email_exc:
+                logger.error(f"Echec d'envoi de l'email de confirmation pour la réservation {new_booking.id}: {email_exc}")
         
         logger.info(f"Booking créé avec ID: {new_booking.id}")
         logger.info(f"Praticiens assignés: {[p.name for p in new_booking.practitioners]}")
@@ -333,10 +361,12 @@ def delete_booking(
 @router.patch("/bookings/{booking_id}/cancel")
 def cancel_booking(
     booking_id: int,
+    cancel_payment_intent: bool = False,
     db: Session = Depends(get_db)
 ):
     """
     Annule une réservation (change le statut à CANCELED).
+    Si cancel_payment_intent=True, annule aussi le PaymentIntent Stripe associé.
     """
     booking = db.query(Booking).filter(Booking.id == booking_id).first()
     if not booking:
@@ -345,7 +375,30 @@ def cancel_booking(
     if booking.status == BookingStatus.CANCELED:
         raise HTTPException(status_code=400, detail="Réservation déjà annulée")
     
+    # Annuler le PaymentIntent Stripe si demandé et présent
+    payment_intent_canceled = False
+    if cancel_payment_intent and booking.stripe_payment_intent_id:
+        try:
+            import stripe
+            from app.core.config import settings
+            
+            if settings.stripe_secret_key:
+                stripe.api_key = settings.stripe_secret_key
+                pi = stripe.PaymentIntent.retrieve(booking.stripe_payment_intent_id)
+                
+                if pi.status in ["requires_payment_method", "requires_confirmation", "requires_action", "processing"]:
+                    stripe.PaymentIntent.cancel(booking.stripe_payment_intent_id)
+                    booking.payment_status = "canceled"
+                    payment_intent_canceled = True
+        except Exception as e:
+            # Log l'erreur mais ne pas faire échouer l'annulation de la réservation
+            print(f"Erreur lors de l'annulation du PaymentIntent: {e}")
+    
     booking.status = BookingStatus.CANCELED
     db.commit()
     
-    return {"message": "Réservation annulée avec succès"}
+    result = {"message": "Réservation annulée avec succès"}
+    if cancel_payment_intent:
+        result["payment_intent_canceled"] = payment_intent_canceled
+    
+    return result

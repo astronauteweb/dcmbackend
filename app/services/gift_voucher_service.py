@@ -4,18 +4,21 @@ Service pour la gestion des bons cadeaux
 
 import secrets
 import string
-from typing import Optional, List
 from datetime import datetime, date, timedelta
+from typing import Optional, List
+
 from sqlalchemy.orm import Session
 from sqlalchemy import and_, or_
 
 from app.models import GiftVoucher, GiftVoucherStatus, Booking, Service
+from app.services.email_service import email_service, EmailServiceError, EmailAttachment
+from app.services import email_templates
+from app.services.voucher_pdf import generate_voucher_pdf
 
 
 class GiftVoucherService:
     """Service pour gérer les bons cadeaux"""
-    
-    # Configuration par défaut
+
     DEFAULT_VALIDITY_MONTHS = 12  # 12 mois de validité
     VOUCHER_NUMBER_LENGTH = 12    # Longueur du numéro de bon
     
@@ -93,7 +96,7 @@ class GiftVoucherService:
             recipient_name=recipient_name,
             recipient_email=recipient_email,
             personal_message=personal_message,
-            payment_status="paid"
+            payment_status="pending"
         )
         
         self.db.add(gift_voucher)
@@ -102,6 +105,12 @@ class GiftVoucherService:
         
         return gift_voucher
     
+    def get_voucher_by_id(self, voucher_id: int) -> Optional[GiftVoucher]:
+        """
+        Récupère un bon cadeau par son ID
+        """
+        return self.db.query(GiftVoucher).filter(GiftVoucher.id == voucher_id).first()
+
     def get_voucher_by_number(self, voucher_number: str) -> Optional[GiftVoucher]:
         """
         Récupère un bon cadeau par son numéro
@@ -272,7 +281,7 @@ class GiftVoucherService:
         Args:
             voucher_id: ID du bon cadeau
             stripe_payment_intent_id: ID du paiement Stripe
-            
+        
         Returns:
             Le bon cadeau mis à jour
         """
@@ -285,23 +294,40 @@ class GiftVoucherService:
             self.db.refresh(voucher)
         
         return voucher
-    
-    def get_vouchers_by_email(self, email: str) -> List[GiftVoucher]:
-        """
-        Récupère tous les bons cadeaux associés à un email (acheteur ou bénéficiaire)
-        
-        Args:
-            email: Adresse email
-            
-        Returns:
-            Liste des bons cadeaux
-        """
-        return self.db.query(GiftVoucher).filter(
-            or_(
-                GiftVoucher.purchaser_email == email,
-                GiftVoucher.recipient_email == email
-            )
-        ).order_by(GiftVoucher.created_at.desc()).all()
+
+    def send_voucher_delivery_email(
+        self,
+        voucher: GiftVoucher,
+        download_link: Optional[str] = None,
+        pdf_bytes: Optional[bytes] = None,
+    ) -> None:
+        """Envoie le bon cadeau par email au(x) destinataire(s)."""
+
+        if not voucher:
+            raise ValueError("Voucher instance is required")
+
+        if pdf_bytes is None:
+            pdf_bytes = generate_voucher_pdf(voucher)
+
+        subject, html_body, text_body = email_templates.voucher_delivery_email(voucher, download_link)
+
+        purchaser_email = voucher.purchaser_email
+        if not purchaser_email:
+            raise EmailServiceError("No purchaser email configured for voucher delivery")
+
+        attachment = EmailAttachment(
+            filename=f"bon-cadeau-{voucher.voucher_number}.pdf",
+            content=pdf_bytes,
+            mimetype="application/pdf",
+        )
+
+        email_service.send_email(
+            to=[purchaser_email],
+            subject=subject,
+            html_body=html_body,
+            text_body=text_body,
+            attachments=[attachment],
+        )
     
     def get_expiring_vouchers(self, days_before_expiry: int = 30) -> List[GiftVoucher]:
         """

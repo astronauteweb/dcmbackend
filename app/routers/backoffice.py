@@ -5,7 +5,7 @@ from datetime import datetime, date
 from app.core.database import get_db
 from app.routers.auth import get_current_user
 from app.models import PractitionerUser
-from app.models import Booking, Practitioner, Service, Room, Availability
+from app.models import Booking, Practitioner, Service, Room, Availability, BookingStatus
 from app.schemas import BookingResponse, PractitionerInfo, ServiceInfo, AvailabilityOut
 from app.services.auth_service import AuthService
 from app.services.room_service import RoomService
@@ -126,6 +126,9 @@ async def get_practitioner_bookings(
                     detail="Invalid end_date format. Use YYYY-MM-DD"
                 )
         
+        # Exclure les réservations annulées
+        query = query.filter(Booking.status != BookingStatus.CANCELED)
+
         # Ordonner par date de début
         bookings = query.order_by(Booking.start_datetime.desc()).all()
         
@@ -135,6 +138,8 @@ async def get_practitioner_bookings(
         # Convertir en réponse
         booking_responses = []
         for booking in bookings:
+            if booking.status == BookingStatus.CANCELED:
+                continue
             # Enrichir avec les informations de salle
             room_info = room_service.get_room_for_booking(booking)
             
