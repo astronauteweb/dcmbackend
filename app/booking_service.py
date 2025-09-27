@@ -36,9 +36,9 @@ class BookingService:
         current_time = start_date
         while current_time + timedelta(minutes=total_duration) <= end_date:
             slot_start = current_time
-            slot_end = current_time + timedelta(minutes=service.duration_minutes)
-            buffer_start = slot_start - timedelta(minutes=service.buffer_before_minutes)
-            buffer_end = slot_end + timedelta(minutes=service.buffer_after_minutes)
+            slot_end = current_time + timedelta(minutes=total_duration)
+            buffer_start = slot_start
+            buffer_end = slot_end
 
             room_service = RoomService(self.db)
             if not room_service.is_room_available_for_service(service, buffer_start, buffer_end):
