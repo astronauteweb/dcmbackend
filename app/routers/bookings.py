@@ -1,10 +1,9 @@
-from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from app.core.database import get_db
-from app.models import Service, Booking, BookingStatus, Practitioner
+from app.models import Service, Booking, BookingStatus, Practitioner, booking_practitioners
 from app.booking_service import BookingService
 from app.services.room_service import RoomService
 from app.schemas import CreateBookingRequest, BookingResponse, SlotResponse, PractitionerInfo
@@ -327,17 +326,17 @@ def delete_all_bookings(db: Session = Depends(get_db)):
     ATTENTION: Cette opération est irréversible !
     """
     try:
-        # Compter le nombre de réservations avant suppression
-        count = db.query(Booking).count()
-        
-        # Supprimer toutes les réservations
-        db.query(Booking).delete()
+        # Nettoyer les associations dans la table de jointure
+        db.execute(booking_practitioners.delete())
+
+        # Réinitialiser les relations avec les salles
+        db.query(Booking).update({Booking.room_id: None}, synchronize_session=False)
+
+        # Supprimer les réservations
+        deleted = db.query(Booking).delete()
         db.commit()
-        
-        return {
-            "message": f"Toutes les réservations ont été supprimées avec succès",
-            "deleted_count": count
-        }
+
+        return {"success": True, "deleted": deleted}
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Erreur lors de la suppression: {str(e)}")
