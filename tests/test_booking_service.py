@@ -1,3 +1,16 @@
+"""
+🔧 TEST UNITAIRE SIMPLE DU SERVICE DE RÉSERVATION
+
+Ce fichier contient des tests unitaires basiques pour le BookingService.
+Pour un test complet du système, utilisez plutôt test_complex_scenario.py
+
+📋 COMMENT LANCER CE TEST :
+    pytest tests/test_booking_service.py
+
+🎯 TEST PRINCIPAL RECOMMANDÉ :
+    python test_complex_scenario.py (test de référence complet)
+"""
+
 import pytest
 from datetime import datetime, timedelta
 from sqlalchemy import create_engine

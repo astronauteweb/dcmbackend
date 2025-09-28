@@ -13,8 +13,6 @@ class BookingStatus(enum.Enum):
 
 class AvailabilityType(enum.Enum):
     OPEN = "open"
-    CLOSED = "closed"
-    EXCEPTION = "exception"
 
 class RoomType(enum.Enum):
     SPA_BATH_ROOM = "spa_bath_room"  # Salle 1: Spa bébé et Bain enveloppé (exclusifs)
@@ -131,8 +129,6 @@ class Availability(Base):
     start_datetime = Column(DateTime, nullable=False)
     end_datetime = Column(DateTime, nullable=False)
     type = Column(Enum(AvailabilityType), nullable=False, default=AvailabilityType.OPEN)
-    is_recurring = Column(Boolean, default=False)
-    recurrence_pattern = Column(String, nullable=True)  # JSON pour pattern récurrence
     
     # Relations
     practitioner = relationship("Practitioner", back_populates="availabilities")

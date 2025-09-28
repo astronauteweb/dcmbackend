@@ -7,14 +7,16 @@ from sqlalchemy import and_, or_, func
 from app.models import Practitioner, Service, Availability, TimeOff, Booking, BookingStatus, AvailabilityType
 from app.services.room_service import RoomService
 from app.availability_service import AvailabilityService
-
 logger = logging.getLogger(__name__)
 
 
 class BookingService:
     def __init__(self, db: Session):
         self.db = db
-        self.slot_interval_minutes = 15
+        # Créneaux horaires fixes adaptés aux prestations longues (jusqu'à 2h)
+        # 12h supprimé : pas le temps pour 2h avant pause déjeuner
+        # 17h supprimé : prestation de 2h finirait après fermeture (18h)
+        self.hourly_slots = ['09:00', '10:00', '11:00', '14:00', '15:00', '16:00']
 
     def get_available_slots(
         self,
@@ -31,32 +33,36 @@ class BookingService:
             return []
 
         total_duration = service.duration_minutes + service.buffer_before_minutes + service.buffer_after_minutes
+        target_date = start_date.date()
 
         available_slots = []
-        current_time = start_date
-        while current_time + timedelta(minutes=total_duration) <= end_date:
-            slot_start = current_time
-            slot_end = current_time + timedelta(minutes=total_duration)
+        
+        # Itérer sur les créneaux horaires fixes
+        for hour_slot in self.hourly_slots:
+            hour, minute = map(int, hour_slot.split(':'))
+            slot_start = datetime.combine(target_date, datetime.min.time().replace(hour=hour, minute=minute))
+            
+            # Calculer la fin avec buffers (durée totale réservée)
             buffer_start = slot_start
-            buffer_end = slot_end
+            buffer_end = slot_start + timedelta(minutes=total_duration)
 
+            # Vérifier disponibilité des salles
             room_service = RoomService(self.db)
             if not room_service.is_room_available_for_service(service, buffer_start, buffer_end):
-                current_time += timedelta(minutes=self.slot_interval_minutes)
                 continue
 
+            # Vérifier disponibilité des praticiens
             available_practitioner_ids = []
             for p in practitioners:
                 if self._is_practitioner_available(p.id, buffer_start, buffer_end):
                     available_practitioner_ids.append(p.id)
 
+            # Si assez de praticiens disponibles, ajouter le créneau
             if len(available_practitioner_ids) >= service.requires_practitioners:
                 available_slots.append({
                     "start_time": slot_start.isoformat(),
-                    "end_time": slot_end.isoformat()
+                    "end_time": buffer_end.isoformat()  # Retourner la fin avec buffers
                 })
-
-            current_time += timedelta(minutes=self.slot_interval_minutes)
 
         return available_slots
 
@@ -90,16 +96,23 @@ class BookingService:
         if time_off_conflict:
             return False
 
-        booking_conflict = self.db.query(Booking).join(Booking.practitioners).filter(
+        # Vérifier les conflits avec les réservations existantes
+        # IMPORTANT: Prendre en compte les buffers après chaque réservation
+        existing_bookings = self.db.query(Booking).join(Booking.practitioners).filter(
             Practitioner.id == practitioner_id,
-            Booking.status.in_([BookingStatus.CONFIRMED, BookingStatus.PENDING_HOLD]),
-            or_(
-                and_(Booking.start_datetime < end_time, Booking.end_datetime > start_time)
-            )
-        ).first()
+            Booking.status.in_([BookingStatus.CONFIRMED, BookingStatus.PENDING_HOLD])
+        ).all()
 
-        if booking_conflict:
-            return False
+        for booking in existing_bookings:
+            # Récupérer le service pour connaître les buffers
+            booking_service = self.db.query(Service).filter(Service.id == booking.service_id).first()
+            if booking_service:
+                # Calculer la fin réelle avec buffers
+                booking_end_with_buffer = booking.end_datetime + timedelta(minutes=booking_service.buffer_after_minutes)
+                
+                # Vérifier le conflit avec la fin incluant les buffers
+                if booking.start_datetime < end_time and booking_end_with_buffer > start_time:
+                    return False
 
         return True
 

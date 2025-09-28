@@ -196,8 +196,6 @@ class AvailabilityOut(BaseModel):
     start_datetime: datetime
     end_datetime: datetime
     type: str
-    is_recurring: bool
-    recurrence_pattern: Optional[str] = None
     
     class Config:
         from_attributes = True
