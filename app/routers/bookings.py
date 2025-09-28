@@ -88,26 +88,31 @@ def create_booking(
         if not service:
             raise HTTPException(status_code=404, detail="Service non trouvé")
         
-        # Calculer l'heure de fin
-        end_time = start_time + timedelta(minutes=service.duration_minutes)
+        # Calculer l'heure de fin du service (sans buffers pour la réservation)
+        service_end_time = start_time + timedelta(minutes=service.duration_minutes)
         
-        # Vérifier d'abord la disponibilité des salles
+        # Calculer la période totale avec buffers pour vérifier les disponibilités
+        total_duration = service.duration_minutes + service.buffer_before_minutes + service.buffer_after_minutes
+        buffer_start_time = start_time
+        buffer_end_time = start_time + timedelta(minutes=total_duration)
+        
+        # Vérifier d'abord la disponibilité des salles (avec buffers)
         room_service = RoomService(db)
-        if not room_service.is_room_available_for_service(service, start_time, end_time):
+        if not room_service.is_room_available_for_service(service, buffer_start_time, buffer_end_time):
             raise HTTPException(
                 status_code=409, 
                 detail="Aucune salle disponible pour ce service sur ce créneau"
             )
         
-        # Assigner les praticiens
+        # Assigner les praticiens (avec buffers pour vérifier les disponibilités)
         booking_service = BookingService(db)
         assigned_practitioners = booking_service.assign_practitioners_for_booking(
-            booking_request.service_id, start_time, end_time
+            booking_request.service_id, start_time, service_end_time
         )
         
         
         if not assigned_practitioners:
-            logger.warning(f"Aucun praticien disponible pour le créneau {start_time} - {end_time}")
+            logger.warning(f"Aucun praticien disponible pour le créneau {start_time} - {service_end_time}")
             
             raise HTTPException(
                 status_code=409, 
@@ -120,7 +125,7 @@ def create_booking(
         new_booking = Booking(
             service_id=booking_request.service_id,
             start_datetime=start_time,
-            end_datetime=end_time,
+            end_datetime=service_end_time,
             status=BookingStatus.PENDING_HOLD,  # Changé de CONFIRMED à PENDING_HOLD
             customer_name=booking_request.customer_name,
             customer_email=booking_request.customer_email,
