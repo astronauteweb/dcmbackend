@@ -330,15 +330,15 @@ def delete_all_bookings(db: Session = Depends(get_db)):
         # Compter le nombre de réservations avant suppression
         count = db.query(Booking).count()
         
-        # Récupérer toutes les réservations pour nettoyer les relations
+        # Récupérer toutes les réservations et supprimer une par une
+        # pour respecter les relations SQLAlchemy
         bookings = db.query(Booking).all()
-        
-        # Supprimer les relations avec les praticiens pour chaque réservation
         for booking in bookings:
+            # Nettoyer les relations
             booking.practitioners.clear()
+            # Supprimer la réservation
+            db.delete(booking)
         
-        # Maintenant supprimer toutes les réservations
-        db.query(Booking).delete()
         db.commit()
         
         return {
