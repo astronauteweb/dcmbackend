@@ -157,8 +157,9 @@ def booking_payment_failed_email(booking: Booking) -> Tuple[str, str, str]:
 
 def voucher_payment_success_email(voucher: GiftVoucher) -> Tuple[str, str, str]:
     subject = f"Confirmation d'achat de votre bon cadeau {voucher.voucher_number}"
+    recipient_full_name = f"{voucher.recipient_firstname or ''} {voucher.recipient_lastname or ''}".strip()
     recipient_line = (
-        f"Ce bon est destiné à {voucher.recipient_name}.\n" if voucher.recipient_name else ""
+        f"Ce bon est destiné à {recipient_full_name}.\n" if recipient_full_name else ""
     )
     text_body = (
         f"Bonjour {voucher.purchaser_firstname} {voucher.purchaser_name},\n\n"
@@ -174,7 +175,7 @@ def voucher_payment_success_email(voucher: GiftVoucher) -> Tuple[str, str, str]:
             f"Bonjour <strong>{voucher.purchaser_firstname} {voucher.purchaser_name}</strong>,",
             "Nous confirmons la bonne réception de votre paiement.",
             f"Votre bon cadeau <strong>{voucher.voucher_number}</strong> d'un montant de <strong>{(voucher.amount_cents or 0)/100:.2f} €</strong> est désormais actif.",
-            f"Ce bon est destiné à <strong>{voucher.recipient_name}</strong>." if voucher.recipient_name else "",
+            f"Ce bon est destiné à <strong>{recipient_full_name}</strong>." if recipient_full_name else "",
             "Vous le trouverez en pièce jointe au format PDF pour le conserver ou le transmettre au bénéficiaire.",
         ],
         footer="Doux ce Moman – Des instants bien-être à partager."

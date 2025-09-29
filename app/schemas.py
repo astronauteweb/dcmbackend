@@ -257,7 +257,8 @@ class GiftVoucherBase(BaseModel):
     purchaser_name: str
     purchaser_email: EmailStr
     purchaser_phone: Optional[str] = None
-    recipient_name: Optional[str] = None
+    recipient_firstname: Optional[str] = None
+    recipient_lastname: Optional[str] = None
     recipient_email: Optional[EmailStr] = None
     personal_message: Optional[str] = None
 

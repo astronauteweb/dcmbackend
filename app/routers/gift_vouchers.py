@@ -23,7 +23,8 @@ class GiftVoucherCreate(BaseModel):
     purchaser_name: str
     purchaser_email: EmailStr
     purchaser_phone: Optional[str] = None
-    recipient_name: Optional[str] = None
+    recipient_firstname: Optional[str] = None
+    recipient_lastname: Optional[str] = None
     recipient_email: Optional[EmailStr] = None
     personal_message: Optional[str] = None
     validity_months: int = 12
@@ -41,7 +42,8 @@ class GiftVoucherResponse(BaseModel):
     purchaser_name: str
     purchaser_email: str
     purchaser_phone: Optional[str] = None
-    recipient_name: Optional[str] = None
+    recipient_firstname: Optional[str] = None
+    recipient_lastname: Optional[str] = None
     recipient_email: Optional[str] = None
     personal_message: Optional[str] = None
     payment_status: str
@@ -121,7 +123,8 @@ def create_gift_voucher(
             purchaser_name=voucher_data.purchaser_name,
             purchaser_email=voucher_data.purchaser_email,
             purchaser_phone=voucher_data.purchaser_phone,
-            recipient_name=voucher_data.recipient_name,
+            recipient_firstname=voucher_data.recipient_firstname,
+            recipient_lastname=voucher_data.recipient_lastname,
             recipient_email=voucher_data.recipient_email,
             personal_message=voucher_data.personal_message,
             validity_months=voucher_data.validity_months
@@ -171,7 +174,8 @@ def get_gift_voucher(
         purchaser_name=voucher.purchaser_name,
         purchaser_email=voucher.purchaser_email,
         purchaser_phone=voucher.purchaser_phone,
-        recipient_name=voucher.recipient_name,
+        recipient_firstname=voucher.recipient_firstname,
+        recipient_lastname=voucher.recipient_lastname,
         recipient_email=voucher.recipient_email,
         personal_message=voucher.personal_message,
         payment_status=voucher.payment_status,
@@ -212,7 +216,8 @@ def get_gift_voucher_with_service(
         purchaser_name=voucher.purchaser_name,
         purchaser_email=voucher.purchaser_email,
         purchaser_phone=voucher.purchaser_phone,
-        recipient_name=voucher.recipient_name,
+        recipient_firstname=voucher.recipient_firstname,
+        recipient_lastname=voucher.recipient_lastname,
         recipient_email=voucher.recipient_email,
         personal_message=voucher.personal_message,
         payment_status=voucher.payment_status,
@@ -263,7 +268,8 @@ def validate_gift_voucher(
             purchaser_name=voucher.purchaser_name,
             purchaser_email=voucher.purchaser_email,
             purchaser_phone=voucher.purchaser_phone,
-            recipient_name=voucher.recipient_name,
+            recipient_firstname=voucher.recipient_firstname,
+        recipient_lastname=voucher.recipient_lastname,
             recipient_email=voucher.recipient_email,
             personal_message=voucher.personal_message,
             payment_status=voucher.payment_status,
@@ -308,7 +314,8 @@ def use_gift_voucher(
             purchaser_name=voucher.purchaser_name,
             purchaser_email=voucher.purchaser_email,
             purchaser_phone=voucher.purchaser_phone,
-            recipient_name=voucher.recipient_name,
+            recipient_firstname=voucher.recipient_firstname,
+        recipient_lastname=voucher.recipient_lastname,
             recipient_email=voucher.recipient_email,
             personal_message=voucher.personal_message,
             payment_status=voucher.payment_status,
@@ -373,7 +380,8 @@ def get_vouchers_by_email(
             purchaser_name=voucher.purchaser_name,
             purchaser_email=voucher.purchaser_email,
             purchaser_phone=voucher.purchaser_phone,
-            recipient_name=voucher.recipient_name,
+            recipient_firstname=voucher.recipient_firstname,
+        recipient_lastname=voucher.recipient_lastname,
             recipient_email=voucher.recipient_email,
             personal_message=voucher.personal_message,
             payment_status=voucher.payment_status,
@@ -412,7 +420,8 @@ def get_expiring_vouchers(
             purchaser_name=voucher.purchaser_name,
             purchaser_email=voucher.purchaser_email,
             purchaser_phone=voucher.purchaser_phone,
-            recipient_name=voucher.recipient_name,
+            recipient_firstname=voucher.recipient_firstname,
+        recipient_lastname=voucher.recipient_lastname,
             recipient_email=voucher.recipient_email,
             personal_message=voucher.personal_message,
             payment_status=voucher.payment_status,
