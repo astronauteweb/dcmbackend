@@ -9,75 +9,131 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy import inspect
+from sqlalchemy.sql import table, column
 
 
 # revision identifiers, used by Alembic.
-revision: str = '05aebe676285'
-down_revision: Union[str, None] = '9908c94ad5a7'
+revision: str = "05aebe676285"
+down_revision: Union[str, None] = "9908c94ad5a7"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+def _split_name(full_name: str) -> tuple[str | None, str | None]:
+    """Split full name into firstname and lastname."""
+    if not full_name:
+        return None, None
+
+    name = full_name.strip()
+    if not name:
+        return None, None
+
+    parts = name.split(" ", 1)
+    if len(parts) == 1:
+        return None, parts[0]
+    return parts[0], parts[1]
+
+
 def upgrade() -> None:
-    # Ajouter les nouvelles colonnes seulement si elles n'existent pas
-    connection = op.get_bind()
+    """Add recipient_firstname and recipient_lastname columns, migrate data from recipient_name."""
+    bind = op.get_bind()
+    inspector = inspect(bind)
+    columns = {col["name"] for col in inspector.get_columns("gift_vouchers")}
+
+    # Add new columns if they don't exist
+    if "recipient_firstname" not in columns:
+        op.add_column(
+            "gift_vouchers",
+            sa.Column("recipient_firstname", sa.String(), nullable=True),
+        )
+
+    if "recipient_lastname" not in columns:
+        op.add_column(
+            "gift_vouchers",
+            sa.Column("recipient_lastname", sa.String(), nullable=True),
+        )
+
+    # Refresh column list after adding new columns
+    inspector = inspect(bind)
+    columns = {col["name"] for col in inspector.get_columns("gift_vouchers")}
     
-    # Vérifier si les colonnes existent déjà
-    result = connection.execute(sa.text("PRAGMA table_info(gift_vouchers)"))
-    columns = [row[1] for row in result.fetchall()]
-    
-    if 'recipient_firstname' not in columns:
-        op.add_column('gift_vouchers', sa.Column('recipient_firstname', sa.String(), nullable=True))
-    
-    if 'recipient_lastname' not in columns:
-        op.add_column('gift_vouchers', sa.Column('recipient_lastname', sa.String(), nullable=True))
-    
-    # Migrer les données existantes : diviser recipient_name en firstname/lastname
-    # Si recipient_name contient un espace, diviser en prénom/nom
-    # Sinon, mettre tout dans lastname
-    connection = op.get_bind()
-    connection.execute(sa.text("""
-        UPDATE gift_vouchers 
-        SET 
-            recipient_firstname = CASE 
-                WHEN recipient_name IS NOT NULL AND instr(recipient_name, ' ') > 0 
-                THEN substr(recipient_name, 1, instr(recipient_name, ' ') - 1)
-                ELSE NULL
-            END,
-            recipient_lastname = CASE 
-                WHEN recipient_name IS NOT NULL AND instr(recipient_name, ' ') > 0 
-                THEN substr(recipient_name, instr(recipient_name, ' ') + 1)
-                WHEN recipient_name IS NOT NULL 
-                THEN recipient_name
-                ELSE NULL
-            END
-        WHERE recipient_name IS NOT NULL
-    """))
-    
-    # Supprimer l'ancienne colonne
-    op.drop_column('gift_vouchers', 'recipient_name')
+    # Migrate data if recipient_name column exists
+    if "recipient_name" in columns:
+        gift_vouchers = table(
+            "gift_vouchers",
+            column("id", sa.Integer),
+            column("recipient_name", sa.String),
+            column("recipient_firstname", sa.String),
+            column("recipient_lastname", sa.String),
+        )
+
+        # Get all rows with recipient_name data
+        rows = bind.execute(
+            sa.select(
+                gift_vouchers.c.id,
+                gift_vouchers.c.recipient_name,
+            ).where(gift_vouchers.c.recipient_name.isnot(None))
+        ).fetchall()
+
+        # Migrate each row
+        for row in rows:
+            firstname, lastname = _split_name(row.recipient_name)
+            bind.execute(
+                gift_vouchers.update()
+                .where(gift_vouchers.c.id == row.id)
+                .values(
+                    recipient_firstname=firstname,
+                    recipient_lastname=lastname,
+                )
+            )
+
+        # Drop the old column
+        op.drop_column("gift_vouchers", "recipient_name")
 
 
 def downgrade() -> None:
-    # Recréer l'ancienne colonne
-    op.add_column('gift_vouchers', sa.Column('recipient_name', sa.String(), nullable=True))
-    
-    # Migrer les données : concaténer firstname + lastname
-    connection = op.get_bind()
-    connection.execute(sa.text("""
-        UPDATE gift_vouchers 
-        SET recipient_name = CASE 
-            WHEN recipient_firstname IS NOT NULL AND recipient_lastname IS NOT NULL 
-            THEN recipient_firstname || ' ' || recipient_lastname
-            WHEN recipient_lastname IS NOT NULL 
-            THEN recipient_lastname
-            WHEN recipient_firstname IS NOT NULL 
-            THEN recipient_firstname
-            ELSE NULL
-        END
-        WHERE recipient_firstname IS NOT NULL OR recipient_lastname IS NOT NULL
-    """))
-    
-    # Supprimer les nouvelles colonnes
-    op.drop_column('gift_vouchers', 'recipient_lastname')
-    op.drop_column('gift_vouchers', 'recipient_firstname')
+    """Restore recipient_name column and migrate data back."""
+    bind = op.get_bind()
+    inspector = inspect(bind)
+    columns = {col["name"] for col in inspector.get_columns("gift_vouchers")}
+
+    # Add back the recipient_name column if it doesn't exist
+    if "recipient_name" not in columns:
+        op.add_column("gift_vouchers", sa.Column("recipient_name", sa.String(), nullable=True))
+
+    gift_vouchers = table(
+        "gift_vouchers",
+        column("id", sa.Integer),
+        column("recipient_name", sa.String),
+        column("recipient_firstname", sa.String),
+        column("recipient_lastname", sa.String),
+    )
+
+    # Migrate data back from firstname/lastname to full name
+    rows = bind.execute(
+        sa.select(
+            gift_vouchers.c.id,
+            gift_vouchers.c.recipient_firstname,
+            gift_vouchers.c.recipient_lastname,
+        ).where(
+            gift_vouchers.c.recipient_firstname.isnot(None)
+            | gift_vouchers.c.recipient_lastname.isnot(None)
+        )
+    ).fetchall()
+
+    for row in rows:
+        firstname = row.recipient_firstname or ""
+        lastname = row.recipient_lastname or ""
+        fullname = (firstname + " " + lastname).strip() or None
+        bind.execute(
+            gift_vouchers.update()
+            .where(gift_vouchers.c.id == row.id)
+            .values(recipient_name=fullname)
+        )
+
+    # Drop the split columns
+    if "recipient_lastname" in columns:
+        op.drop_column("gift_vouchers", "recipient_lastname")
+    if "recipient_firstname" in columns:
+        op.drop_column("gift_vouchers", "recipient_firstname")
