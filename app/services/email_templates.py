@@ -109,7 +109,7 @@ def booking_payment_success_email(booking: Booking) -> Tuple[str, str, str]:
         f"Nous confirmons votre rendez-vous pour {service_name} le {date_str} à {time_str}.\n"
         "Nous avons bien reçu votre paiement.\n"
         "✨ Informations pratiques importantes \n"
-        "Pour préserver l'hygiène et le confort de tous, les chaussures ne sont pas autorisées à l'intérieur du centre. \n Des surchausses sont mises à votre disposition à l'entrée.\n"
+        "Pour préserver l'hygiène et le confort de tous, les chaussures ne sont pas autorisées à l'intérieur du centre. \n Des surchausses sont mises à votre disposition à l'entrée.\n Par mesure de sécurité et d'hygiène, les poussettes ne peuvent pas être accueillies dans le local. \n Merci de votre compréhension 🤍"
     )
     text_body = _add_signature_text(text_body)
     html_body = _html_email_wrapper(
@@ -121,7 +121,9 @@ def booking_payment_success_email(booking: Booking) -> Tuple[str, str, str]:
             "✨ Informations pratiques importantes",
             "Pour préserver l'hygiène et le confort de tous, les chaussures ne sont pas autorisées à l'intérieur du centre.",
             "Des surchausses sont mises à votre disposition à l'entrée.",
+            "Par mesure de sécurité et d'hygiène, les poussettes ne peuvent pas être accueillies dans le local.",
             "Merci de votre compréhension 🤍",
+
         ],
         footer="À très bientôt chez Doux ce Moman !",
     )
