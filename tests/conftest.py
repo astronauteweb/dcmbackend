@@ -1,5 +1,5 @@
 """
-Configuration globale des tests pour Douxce Moman Backend
+Configuration globale des tests pour Doux ce Moman Backend
 Fixtures partagées et setup de base de données de test
 """
 import os

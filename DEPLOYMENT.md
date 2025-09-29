@@ -1,4 +1,4 @@
-# Guide de Déploiement - Douxce Moman Backend
+# Guide de Déploiement - Doux ce Moman Backend
 
 ## Configuration VPS Ubuntu 24.04
 
@@ -127,7 +127,7 @@ Contenu :
 
 ```ini
 [Unit]
-Description=Douxce Moman Backend API
+Description=Doux ce Moman Backend API
 After=network.target
 
 [Service]

@@ -32,7 +32,7 @@ class EmailService:
     def __init__(
         self,
         sender_email: Optional[str] = None,
-        sender_name: str = "Douxce Moman"
+        sender_name: str = "Doux ce Moman"
     ) -> None:
         self.sender_email = sender_email or settings.email_from
         self.sender_name = sender_name

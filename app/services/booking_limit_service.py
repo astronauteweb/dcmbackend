@@ -182,7 +182,7 @@ class BookingLimitService:
             "cancellation_allowed": False,
             "reason": "Les annulations ne sont pas autorisées via le site web",
             "contact_required": True,
-            "contact_message": "Pour annuler votre réservation, veuillez contacter Douxce Moman directement",
+            "contact_message": "Pour annuler votre réservation, veuillez contacter Doux ce Moman directement",
             "booking_id": booking.id,
             "booking_date": booking.start_datetime.date().isoformat()
         }
@@ -203,11 +203,11 @@ class BookingLimitService:
             "cancellation": {
                 "online_cancellation_allowed": False,
                 "contact_required": True,
-                "policy": "Les annulations ne sont pas autorisées via le site web. Contactez Douxce Moman directement."
+                "policy": "Les annulations ne sont pas autorisées via le site web. Contactez Doux ce Moman directement."
             },
             "modification": {
                 "online_modification_allowed": False,
                 "contact_required": True,
-                "policy": "Les modifications ne sont pas autorisées via le site web. Contactez Douxce Moman directement."
+                "policy": "Les modifications ne sont pas autorisées via le site web. Contactez Doux ce Moman directement."
             }
         }

@@ -61,7 +61,7 @@ def _html_email_wrapper(
         else ""
     )
     logo_html = (
-        f"<img src=\"{settings.email_logo_url}\" alt=\"Douxce Moman\" style=\"max-height:64px; margin-bottom:16px;\" />"
+        f"<img src=\"{settings.email_logo_url}\" alt=\"Doux ce Moman\" style=\"max-height:64px; margin-bottom:16px;\" />"
         if settings.email_logo_url
         else ""
     )
@@ -103,11 +103,13 @@ def booking_payment_success_email(booking: Booking) -> Tuple[str, str, str]:
     date_str, time_str = _format_datetime(booking.start_datetime)
     service_name = booking.service.name if getattr(booking, "service", None) else "votre prestation"
 
-    subject = f"Confirmation de votre réservation {booking.id}"
+    subject = f"Confirmation de votre réservation chez Doux ce"
     text_body = (
         f"Bonjour {booking.customer_name},\n\n"
         f"Nous confirmons votre rendez-vous pour {service_name} le {date_str} à {time_str}.\n"
         "Nous avons bien reçu votre paiement.\n"
+        "✨ Informations pratiques importantes \n"
+        "Pour préserver l'hygiène et le confort de tous, les chaussures ne sont pas autorisées à l'intérieur du centre. \n Des surchausses sont mises à votre disposition à l'entrée.\n"
     )
     text_body = _add_signature_text(text_body)
     html_body = _html_email_wrapper(
@@ -116,8 +118,12 @@ def booking_payment_success_email(booking: Booking) -> Tuple[str, str, str]:
             f"Bonjour <strong>{booking.customer_name}</strong>,",
             f"Nous confirmons votre rendez-vous pour <strong>{service_name}</strong> le <strong>{date_str}</strong> à <strong>{time_str}</strong>.",
             "Nous avons bien reçu votre paiement.",
+            "✨ Informations pratiques importantes",
+            "Pour préserver l'hygiène et le confort de tous, les chaussures ne sont pas autorisées à l'intérieur du centre.",
+            "Des surchausses sont mises à votre disposition à l'entrée.",
+            "Merci de votre compréhension 🤍",
         ],
-        footer="À très bientôt chez Douxce Moman !",
+        footer="À très bientôt chez Doux ce Moman !",
     )
     return subject, html_body, text_body
 
@@ -169,7 +175,7 @@ def voucher_payment_success_email(voucher: GiftVoucher) -> Tuple[str, str, str]:
             f"Ce bon est destiné à <strong>{voucher.recipient_name}</strong>." if voucher.recipient_name else "",
             "Vous le trouverez en pièce jointe au format PDF pour le conserver ou le transmettre au bénéficiaire.",
         ],
-        footer="Douxce Moman – Des instants bien-être à partager."
+        footer="Doux ce Moman – Des instants bien-être à partager."
     )
     return subject, html_body, text_body
 
@@ -219,7 +225,7 @@ def voucher_delivery_email(voucher: GiftVoucher, download_link: Optional[str] = 
             f"Valable jusqu'au <strong>{expiry_str}</strong>.",
             "Vous pouvez le transmettre librement au bénéficiaire de votre choix et réserver directement sur notre site.",
         ],
-        footer="Douxce Moman – Prenez soin de ceux que vous aimez.",
+        footer="Doux ce Moman – Prenez soin de ceux que vous aimez.",
         extra_html=link_section,
     )
     return subject, html_body, text_body
