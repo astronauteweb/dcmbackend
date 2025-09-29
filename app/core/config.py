@@ -19,7 +19,7 @@ class Settings:
         
         # Application
         self.debug: bool = os.getenv("DEBUG", "false").lower() == "true"
-        self.app_name: str = "Douxce Moman Backend"
+        self.app_name: str = "Doux ce Moman Backend"
         self.version: str = "1.0.0"
         
         # API

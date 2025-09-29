@@ -56,7 +56,7 @@ def _draw_centered(pdf: canvas.Canvas, text: str, y: float, size: int, color=BRA
 
 
 def generate_voucher_pdf(voucher: GiftVoucher) -> bytes:
-    """Render the gift voucher with Douxce Moman branding."""
+    """Render the gift voucher with Doux ce Moman branding."""
 
     buffer = BytesIO()
 
