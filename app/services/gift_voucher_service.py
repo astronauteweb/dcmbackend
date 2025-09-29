@@ -56,7 +56,8 @@ class GiftVoucherService:
         purchaser_name: str,
         purchaser_email: str,
         purchaser_phone: Optional[str] = None,
-        recipient_name: Optional[str] = None,
+        recipient_firstname: Optional[str] = None,
+        recipient_lastname: Optional[str] = None,
         recipient_email: Optional[str] = None,
         personal_message: Optional[str] = None,
         validity_months: int = DEFAULT_VALIDITY_MONTHS
@@ -71,7 +72,8 @@ class GiftVoucherService:
             purchaser_name: Nom de l'acheteur
             purchaser_email: Email de l'acheteur
             purchaser_phone: Téléphone de l'acheteur (optionnel)
-            recipient_name: Nom du bénéficiaire (optionnel)
+            recipient_firstname: Prénom du bénéficiaire (optionnel)
+            recipient_lastname: Nom du bénéficiaire (optionnel)
             recipient_email: Email du bénéficiaire (optionnel)
             personal_message: Message personnel (optionnel)
             validity_months: Durée de validité en mois
@@ -93,7 +95,8 @@ class GiftVoucherService:
             purchaser_name=purchaser_name,
             purchaser_email=purchaser_email,
             purchaser_phone=purchaser_phone,
-            recipient_name=recipient_name,
+            recipient_firstname=recipient_firstname,
+            recipient_lastname=recipient_lastname,
             recipient_email=recipient_email,
             personal_message=personal_message,
             payment_status="pending"

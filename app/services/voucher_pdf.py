@@ -76,7 +76,7 @@ def generate_voucher_pdf(voucher: GiftVoucher) -> bytes:
     width, height = pdf._pagesize
 
     purchaser_name = f"{voucher.purchaser_firstname or ''} {voucher.purchaser_name or ''}".strip()
-    recipient_name = voucher.recipient_name or purchaser_name or "Destinataire"
+    recipient_name = f"{voucher.recipient_firstname or ''} {voucher.recipient_lastname or ''}".strip() or purchaser_name or "Destinataire"
     amount_label = _format_amount(voucher.amount_cents)
     service_label = getattr(getattr(voucher, "service", None), "name", None)
     expiry_label = _format_date(voucher.expires_at)

@@ -173,7 +173,8 @@ class GiftVoucher(Base):
     purchaser_phone = Column(String, nullable=True)
     
     # Informations bénéficiaire
-    recipient_name = Column(String, nullable=True)
+    recipient_firstname = Column(String, nullable=True)
+    recipient_lastname = Column(String, nullable=True)
     recipient_email = Column(String, nullable=True)
     personal_message = Column(Text, nullable=True)
     
