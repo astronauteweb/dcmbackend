@@ -151,21 +151,66 @@ class QuestionnaireService:
         }
     }
     
-    # Mapping des services vers les types de questionnaires
-    SERVICE_QUESTIONNAIRE_MAPPING = {
-        "Massage prénatal": QuestionnaireType.PRENATAL_MASSAGE,
-        "Massage duo prénatal": QuestionnaireType.PRENATAL_MASSAGE,
-        "Massage de la femme enceinte": QuestionnaireType.PRENATAL_MASSAGE,
-        "Spa bébé": QuestionnaireType.SPA_BABY,
-        "Bain enveloppé": QuestionnaireType.WRAPPED_BATH
+    # Mapping des services vers les types de questionnaires (par ID de service)
+    SERVICE_ID_QUESTIONNAIRE_MAPPING = {
+        1: QuestionnaireType.PRENATAL_MASSAGE,      # Massage Prénatal
+        2: QuestionnaireType.PRENATAL_MASSAGE,      # Massage Prénatal Duo
+        3: QuestionnaireType.SPA_BABY,              # Spa Bébé
+        4: QuestionnaireType.SPA_BABY,              # Spa Bébé + Massage
+        5: QuestionnaireType.SPA_BABY,              # Spa Bébé Duo
+        6: QuestionnaireType.SPA_BABY,              # Spa Bébé Duo + Massage
+        7: QuestionnaireType.WRAPPED_BATH,          # Bain Enveloppé
+        # 8: Kids Spa - pas de questionnaire requis
+    }
+    
+    # Mapping par nom (fallback pour compatibilité)
+    SERVICE_NAME_QUESTIONNAIRE_MAPPING = {
+        "Massage Prénatal": QuestionnaireType.PRENATAL_MASSAGE,
+        "Massage Prénatal Duo": QuestionnaireType.PRENATAL_MASSAGE,
+        "Spa Bébé": QuestionnaireType.SPA_BABY,
+        "Spa Bébé + Massage": QuestionnaireType.SPA_BABY,
+        "Spa Bébé Duo": QuestionnaireType.SPA_BABY,
+        "Spa Bébé Duo + Massage": QuestionnaireType.SPA_BABY,
+        "Bain Enveloppé": QuestionnaireType.WRAPPED_BATH,
     }
     
     def __init__(self, db: Session):
         self.db = db
     
+    def get_questionnaire_by_service_id(self, service_id: int) -> Optional[Dict]:
+        """
+        Récupère le questionnaire requis pour un service par son ID
+        
+        Args:
+            service_id: ID du service
+            
+        Returns:
+            Dictionnaire avec le questionnaire ou None si pas requis
+        """
+        print(f"🔍 Recherche questionnaire pour service ID: {service_id}")
+        
+        questionnaire_type = self.SERVICE_ID_QUESTIONNAIRE_MAPPING.get(service_id)
+        
+        if not questionnaire_type:
+            print(f"❌ Aucun questionnaire requis pour service ID: {service_id}")
+            return None
+        
+        print(f"✅ Questionnaire trouvé: {questionnaire_type.value}")
+        questionnaire = self.QUESTIONNAIRES.get(questionnaire_type)
+        if questionnaire:
+            return {
+                "type": questionnaire_type.value,
+                "questionnaire_type": questionnaire_type.value,
+                "title": questionnaire["title"],
+                "description": questionnaire["description"],
+                "questions": questionnaire["questions"]
+            }
+        
+        return None
+    
     def get_questionnaire_for_service(self, service_name: str) -> Optional[Dict]:
         """
-        Récupère le questionnaire requis pour un service
+        Récupère le questionnaire requis pour un service par son nom (DEPRECATED - utiliser get_questionnaire_by_service_id)
         
         Args:
             service_name: Nom du service
@@ -173,9 +218,23 @@ class QuestionnaireService:
         Returns:
             Dictionnaire avec le questionnaire ou None si pas requis
         """
-        questionnaire_type = self.SERVICE_QUESTIONNAIRE_MAPPING.get(service_name)
+        print(f"🔍 Recherche questionnaire pour service: '{service_name}'")
+        
+        # Recherche directe
+        questionnaire_type = self.SERVICE_NAME_QUESTIONNAIRE_MAPPING.get(service_name)
+        print(f"🎯 Recherche directe: {questionnaire_type}")
+        
+        # Si pas trouvé, recherche insensible à la casse
+        if not questionnaire_type:
+            print(f"🔄 Recherche insensible à la casse...")
+            for mapped_name, q_type in self.SERVICE_NAME_QUESTIONNAIRE_MAPPING.items():
+                if mapped_name.lower() == service_name.lower():
+                    questionnaire_type = q_type
+                    print(f"✅ Trouvé via recherche insensible: {mapped_name} -> {q_type}")
+                    break
         
         if not questionnaire_type:
+            print(f"❌ Aucun questionnaire trouvé pour: '{service_name}'")
             return None
         
         questionnaire = self.QUESTIONNAIRES.get(questionnaire_type)
