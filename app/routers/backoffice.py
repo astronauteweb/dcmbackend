@@ -1,17 +1,20 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from typing import List, Optional
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from app.core.database import get_db
 from app.routers.auth import get_current_user
 from app.models import PractitionerUser
 from app.models import Booking, Practitioner, Service, Room, Availability, BookingStatus
-from app.schemas import BookingResponse, PractitionerInfo, ServiceInfo, AvailabilityOut
+from app.schemas import BookingResponse, PractitionerInfo, ServiceInfo, AvailabilityOut, CreateAdminBookingRequest
 from app.services.auth_service import AuthService
 from app.services.room_service import RoomService
+from app.booking_service import BookingService
+import logging
 
 router = APIRouter(prefix="/backoffice", tags=["backoffice"])
 auth_service = AuthService()
+logger = logging.getLogger(__name__)
 
 
 @router.get("/practitioners", response_model=List[PractitionerInfo])
@@ -424,6 +427,176 @@ async def cancel_booking(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal server error"
+        )
+
+
+@router.post("/bookings", response_model=BookingResponse, status_code=status.HTTP_201_CREATED)
+async def create_admin_booking(
+    booking_request: CreateAdminBookingRequest,
+    current_user: PractitionerUser = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Créer une réservation depuis le back-office (bypass paiement).
+    
+    Cette route permet aux praticiens authentifiés de créer des réservations
+    manuellement sans passer par le processus de paiement Stripe.
+    
+    - Vérifie la disponibilité des créneaux (praticiens + salles)
+    - Applique les mêmes règles métier que les réservations publiques
+    - Statut directement à CONFIRMED
+    - Logs d'audit pour traçabilité
+    """
+    try:
+        logger.info(f"Admin booking request by {current_user.email} - Service ID: {booking_request.service_id}, Start: {booking_request.start_time}")
+        
+        # Parse le datetime et convertir en UTC naive
+        start_time = datetime.fromisoformat(booking_request.start_time.replace('Z', '+00:00'))
+        if start_time.tzinfo is not None:
+            start_time = start_time.replace(tzinfo=None)
+        
+        # Récupérer le service
+        service = db.query(Service).filter(Service.id == booking_request.service_id).first()
+        if not service:
+            raise HTTPException(status_code=404, detail="Service non trouvé")
+        
+        # Calculer l'heure de fin du service (sans buffers pour la réservation)
+        service_end_time = start_time + timedelta(minutes=service.duration_minutes)
+        
+        # Calculer la période totale avec buffers pour vérifier les disponibilités
+        total_duration = service.duration_minutes + service.buffer_before_minutes + service.buffer_after_minutes
+        buffer_start_time = start_time
+        buffer_end_time = start_time + timedelta(minutes=total_duration)
+        
+        # Vérifier d'abord la disponibilité des salles (avec buffers)
+        room_service = RoomService(db)
+        if not room_service.is_room_available_for_service(service, buffer_start_time, buffer_end_time):
+            raise HTTPException(
+                status_code=409, 
+                detail="Aucune salle disponible pour ce service sur ce créneau"
+            )
+        
+        # Assigner les praticiens (avec buffers pour vérifier les disponibilités)
+        booking_service = BookingService(db)
+        assigned_practitioners = booking_service.assign_practitioners_for_booking(
+            booking_request.service_id, start_time, service_end_time
+        )
+        
+        if not assigned_practitioners:
+            logger.warning(f"Aucun praticien disponible pour le créneau {start_time} - {service_end_time}")
+            raise HTTPException(
+                status_code=409, 
+                detail="Aucun praticien disponible pour ce créneau"
+            )
+        
+        # Construire les notes complètes
+        notes = booking_request.notes or ""
+        if booking_request.admin_notes:
+            admin_note = f"[ADMIN - {current_user.practitioner.name}] {booking_request.admin_notes}"
+            notes = f"{notes}\n{admin_note}" if notes else admin_note
+        
+        # Créer la réservation avec statut CONFIRMED (bypass paiement)
+        new_booking = Booking(
+            service_id=booking_request.service_id,
+            start_datetime=start_time,
+            end_datetime=service_end_time,
+            status=BookingStatus.CONFIRMED,  # Directement confirmé
+            customer_name=booking_request.customer_name,
+            customer_email=booking_request.customer_email,
+            customer_phone=booking_request.customer_phone,
+            notes=notes,
+            created_at=datetime.utcnow(),
+            payment_status="admin_bypass",  # Indicateur de création manuelle
+            hold_expires_at=None
+        )
+        
+        db.add(new_booking)
+        db.flush()
+        
+        # Assigner les praticiens
+        practitioners = db.query(Practitioner).filter(
+            Practitioner.id.in_(assigned_practitioners)
+        ).all()
+        new_booking.practitioners = practitioners
+        
+        # Assigner une salle disponible
+        assigned_room = room_service.assign_room_to_booking(new_booking, service)
+        if not assigned_room:
+            db.rollback()
+            raise HTTPException(
+                status_code=409, 
+                detail="Impossible d'assigner une salle pour cette réservation"
+            )
+        
+        db.commit()
+        db.refresh(new_booking)
+        
+        # Log de l'action
+        auth_service.log_action(
+            db, current_user.id, "CREATE_ADMIN_BOOKING",
+            resource_type="booking",
+            resource_id=new_booking.id,
+            details=f"Admin booking created for {booking_request.customer_name} - Service: {service.name}",
+            success=True
+        )
+        
+        # Enrichir avec les données des salles
+        room_info = room_service.get_room_for_booking(new_booking)
+        
+        # Construire la réponse
+        booking_response = BookingResponse(
+            id=new_booking.id,
+            service_id=new_booking.service_id,
+            start_time=new_booking.start_datetime.isoformat(),
+            end_time=new_booking.end_datetime.isoformat(),
+            status=new_booking.status.value,
+            customer_name=new_booking.customer_name,
+            customer_email=new_booking.customer_email,
+            customer_phone=new_booking.customer_phone,
+            notes=new_booking.notes,
+            created_at=new_booking.created_at.isoformat(),
+            practitioners=[
+                PractitionerInfo(id=p.id, name=p.name) 
+                for p in new_booking.practitioners
+            ]
+        )
+        
+        # Ajouter les informations de service
+        if new_booking.service:
+            booking_response.service = ServiceInfo(
+                id=new_booking.service.id,
+                name=new_booking.service.name,
+                duration_minutes=new_booking.service.duration_minutes,
+                buffer_before_minutes=new_booking.service.buffer_before_minutes or 0,
+                buffer_after_minutes=new_booking.service.buffer_after_minutes or 0,
+                room_type_required=new_booking.service.room_type_required.value if new_booking.service.room_type_required else None
+            )
+        
+        # Ajouter les informations de salle si disponibles
+        if room_info:
+            booking_response.room = {
+                "id": room_info.id,
+                "name": room_info.name,
+                "type": room_info.room_type.value if room_info.room_type else None
+            }
+        
+        logger.info(f"Admin booking created successfully: ID {new_booking.id}")
+        return booking_response
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error creating admin booking: {str(e)}")
+        # Log de l'erreur
+        auth_service.log_action(
+            db, current_user.id, "CREATE_ADMIN_BOOKING_ERROR",
+            resource_type="booking",
+            success=False,
+            error_message=str(e)
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Erreur lors de la création de la réservation: {str(e)}"
         )
 
 
