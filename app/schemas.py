@@ -67,6 +67,16 @@ class CreateBookingRequest(BaseModel):
     notes: Optional[str] = None
     voucher_number: Optional[str] = None
 
+class CreateAdminBookingRequest(BaseModel):
+    """Schema pour créer une réservation depuis le back-office (bypass paiement)."""
+    service_id: int
+    start_time: str  # ISO format
+    customer_name: str
+    customer_email: str
+    customer_phone: Optional[str] = None
+    notes: Optional[str] = None
+    admin_notes: Optional[str] = None  # Notes administratives internes
+
 class PractitionerInfo(BaseModel):
     id: int
     name: str
