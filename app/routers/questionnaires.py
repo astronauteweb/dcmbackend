@@ -71,13 +71,38 @@ def get_all_questionnaire_types(db: Session = Depends(get_db)):
     }
 
 
+@router.get("/for-service-id/{service_id}")
+def get_questionnaire_by_service_id(
+    service_id: int,
+    db: Session = Depends(get_db)
+):
+    """
+    Récupère le questionnaire requis pour un service par son ID (RECOMMANDÉ)
+    """
+    questionnaire_service = QuestionnaireService(db)
+    questionnaire = questionnaire_service.get_questionnaire_by_service_id(service_id)
+    
+    if not questionnaire:
+        return {
+            "questionnaire_required": False,
+            "service_id": service_id,
+            "message": "Aucun questionnaire requis pour ce service"
+        }
+    
+    return {
+        "questionnaire_required": True,
+        "service_id": service_id,
+        "questionnaire": QuestionnaireData(**questionnaire)
+    }
+
+
 @router.get("/for-service/{service_name}")
 def get_questionnaire_for_service(
     service_name: str,
     db: Session = Depends(get_db)
 ):
     """
-    Récupère le questionnaire requis pour un service donné
+    Récupère le questionnaire requis pour un service donné par nom (DEPRECATED - utiliser /for-service-id/{service_id})
     """
     # Décoder l'URL pour gérer les caractères spéciaux
     import urllib.parse
