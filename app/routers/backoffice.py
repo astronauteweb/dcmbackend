@@ -129,10 +129,8 @@ async def get_practitioner_bookings(
                     detail="Invalid end_date format. Use YYYY-MM-DD"
                 )
         
-        # Exclure les réservations annulées
-        query = query.filter(Booking.status != BookingStatus.CANCELED)
-
-        # Ordonner par date de début
+        # Ordonner par date de début (inclure toutes les réservations, y compris annulées)
+        # Le filtrage par statut sera géré côté frontend
         bookings = query.order_by(Booking.start_datetime.desc()).all()
         
         # Enrichir avec les données des salles
@@ -141,8 +139,6 @@ async def get_practitioner_bookings(
         # Convertir en réponse
         booking_responses = []
         for booking in bookings:
-            if booking.status == BookingStatus.CANCELED:
-                continue
             # Enrichir avec les informations de salle
             room_info = room_service.get_room_for_booking(booking)
             
@@ -364,6 +360,13 @@ async def cancel_booking(
 ):
     """
     Annuler une réservation.
+    
+    Cette action :
+    - Change le statut de la réservation à CANCELED
+    - Garde la réservation en base pour l'historique
+    - Libère automatiquement le créneau (praticiens + salle) pour de nouvelles réservations
+    - Le système de slots ignore les réservations CANCELED lors de la vérification des disponibilités
+    
     Seul le praticien assigné peut annuler ses réservations.
     """
     try:
@@ -388,6 +391,11 @@ async def cancel_booking(
                 detail="Booking is already canceled"
             )
         
+        # Récupérer les informations avant annulation pour les logs
+        service_name = booking.service.name if booking.service else "Unknown"
+        start_time = booking.start_datetime.isoformat()
+        practitioners_names = [p.name for p in booking.practitioners]
+        
         # Annuler la réservation
         from app.models import BookingStatus
         booking.status = BookingStatus.CANCELED
@@ -402,16 +410,27 @@ async def cancel_booking(
         
         db.commit()
         
+        # Log détaillé pour confirmer la libération du créneau
+        logger.info(
+            f"Booking #{booking_id} canceled - Service: {service_name}, "
+            f"Time: {start_time}, Practitioners: {', '.join(practitioners_names)}. "
+            f"Slot is now available for new bookings."
+        )
+        
         # Log de l'action
         auth_service.log_action(
             db, current_user.id, "CANCEL_BOOKING",
             resource_type="booking",
             resource_id=booking_id,
-            details=f"Booking canceled. Reason: {reason}" if reason else "Booking canceled",
+            details=f"Booking canceled. Service: {service_name}, Time: {start_time}. Reason: {reason}" if reason else f"Booking canceled. Service: {service_name}, Time: {start_time}",
             success=True
         )
         
-        return {"message": "Booking canceled successfully"}
+        return {
+            "message": "Booking canceled successfully",
+            "slot_released": True,
+            "details": "The time slot is now available for new bookings"
+        }
         
     except HTTPException:
         raise
