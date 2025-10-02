@@ -75,46 +75,64 @@ def generate_voucher_pdf(voucher: GiftVoucher) -> bytes:
 
     width, height = pdf._pagesize
 
-    purchaser_name = f"{voucher.purchaser_firstname or ''} {voucher.purchaser_name or ''}".strip()
-    recipient_name = f"{voucher.recipient_firstname or ''} {voucher.recipient_lastname or ''}".strip() or purchaser_name or "Destinataire"
-    amount_label = _format_amount(voucher.amount_cents)
-    service_label = getattr(getattr(voucher, "service", None), "name", None)
+    # Préparer les données
+    recipient_name = f"{voucher.recipient_firstname or ''} {voucher.recipient_lastname or ''}".strip()
+    if not recipient_name:
+        # Fallback sur l'acheteur si pas de bénéficiaire
+        recipient_name = f"{voucher.purchaser_firstname or ''} {voucher.purchaser_name or ''}".strip()
+    if not recipient_name:
+        recipient_name = "Destinataire"
+    
+    service_label = getattr(getattr(voucher, "service", None), "name", None) or "Service au choix"
     expiry_label = _format_date(voucher.expires_at)
 
-    # Overlay only the dynamic content; static typography already in background
-    name_y = height * 0.585
-    _draw_centered(pdf, recipient_name.upper(), name_y, size=30, color=BRAND_TEXT)
+    # Texte "Pour :" sous la ligne horizontale de "Carte cadeau"
+    pour_y = height * 0.52  # Encore plus bas (était 0.58)
+    pdf.setFont("Helvetica", 22)  # Police agrandie (était 18)
+    pdf.setFillColor(SUBDUED_TEXT)
+    pdf.drawCentredString(width / 2, pour_y, "Pour :")
 
-    code_box_width = width * 0.48
-    code_box_height = 90
-    code_box_y = height * 0.46
+    # Zone "Carte cadeau" - Nom du bénéficiaire
+    name_y = height * 0.45
+    _draw_centered(pdf, recipient_name.upper(), name_y, size=30, color=BRAND_TEXT, font="Helvetica-Bold")
+
+    # Code du bon cadeau (encadré blanc) - REMONTÉ pour être plus près du nom
+    code_box_width = width * 0.50
+    code_box_height = 80
+    code_box_y = height * 0.37  # Remonté de 0.33 à 0.37 (plus près du nom)
     code_box_x = (width - code_box_width) / 2
     pdf.setFillColor(colors.white)
-    pdf.roundRect(code_box_x, code_box_y, code_box_width, code_box_height, 28, fill=True, stroke=False)
-    _draw_centered(pdf, voucher.voucher_number, code_box_y + code_box_height / 2 - 10, size=32, color=BRAND_TEXT)
+    pdf.roundRect(code_box_x, code_box_y, code_box_width, code_box_height, 15, fill=True, stroke=False)
+    _draw_centered(pdf, voucher.voucher_number, code_box_y + code_box_height / 2 - 10, size=32, color=BRAND_TEXT, font="Helvetica-Bold")
 
-    pdf.setFont("Helvetica", 16)
+    # Informations sous le code - POLICES AGRANDIES (zone 1)
+    pdf.setFont("Helvetica", 18)  # Augmenté de 16 à 18
     pdf.setFillColor(SUBDUED_TEXT)
-    line_y = code_box_y - 54
+    
+    line_y = code_box_y - 35
     pdf.drawCentredString(width / 2, line_y, f"Valable jusqu'au {expiry_label}")
-    line_y -= 26
-    if service_label:
-        pdf.drawCentredString(width / 2, line_y, f"Pour : {service_label}")
-        line_y -= 26
-    pdf.drawCentredString(width / 2, line_y, f"Montant : {amount_label}")
+    
+    line_y -= 30
+    pdf.drawCentredString(width / 2, line_y, f"Pour : {service_label}")
 
+    # Message personnalisé (si présent) - POLICE AGRANDIE
     if voucher.personal_message:
         line_y -= 42
-        pdf.setFont("Helvetica", 14)
-        pdf.drawCentredString(width / 2, line_y, "Message personnalisé")
-        line_y -= 28
-        pdf.setFont("Helvetica", 12)
-        text = pdf.beginText(width * 0.16, line_y)
-        text.setFillColor(SUBDUED_TEXT)
-        text.setLeading(18)
-        for line in voucher.personal_message.strip().splitlines():
-            text.textLine(line.strip())
-        pdf.drawText(text)
+        pdf.setFont("Helvetica-Oblique", 16)  # Augmenté de 14 à 16
+        pdf.setFillColor(SUBDUED_TEXT)
+        
+        # Centrer le message
+        lines = voucher.personal_message.strip().splitlines()
+        for line in lines[:3]:  # Limiter à 3 lignes
+            if line.strip():
+                pdf.drawCentredString(width / 2, line_y, line.strip())
+                line_y -= 22
+
+    # Phrase d'instruction pour réserver (en bas, au-dessus de l'adresse) - POLICE AGRANDIE
+    instruction_y = height * 0.12  # Juste au-dessus de l'adresse
+    pdf.setFont("Helvetica", 14)  # Augmenté de 12 à 14
+    pdf.setFillColor(SUBDUED_TEXT)
+    pdf.drawCentredString(width / 2, instruction_y, "Rendez-vous sur www.douxcemoman.fr pour réserver votre séance")
 
     pdf.showPage()
     pdf.save()
