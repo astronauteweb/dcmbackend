@@ -215,6 +215,58 @@ class NotificationService:
         )
     
     @staticmethod
+    def create_payment_reversed_notification(
+        db: Session, 
+        booking: Booking, 
+        reason: str = "Paiement annulé par Stripe"
+    ) -> Notification:
+        """
+        Créer une notification CRITIQUE pour un paiement annulé APRÈS validation
+        
+        Ce cas est critique car la réservation était confirmée et le client/praticien
+        ont été notifiés. Il faut agir rapidement.
+        
+        Args:
+            db: Session de base de données
+            booking: Objet Booking
+            reason: Raison de l'annulation
+        
+        Returns:
+            Notification créée avec priorité CRITICAL
+        """
+        service_name = booking.service.name if booking.service else "Service inconnu"
+        
+        # Charger les praticiens
+        if not hasattr(booking, 'practitioners') or not booking.practitioners:
+            from app.models import Practitioner
+            booking.practitioners = db.query(Practitioner).join(
+                Practitioner.bookings
+            ).filter(Booking.id == booking.id).all()
+        
+        practitioners_names = [p.name for p in booking.practitioners] if booking.practitioners else []
+        date_str = booking.start_datetime.strftime('%d/%m/%Y à %H:%M') if booking.start_datetime else "Date inconnue"
+        
+        return NotificationService.create_notification(
+            db=db,
+            type=NotificationType.PAYMENT_REVERSED,
+            title=f"🚨 URGENT - Paiement annulé : {service_name}",
+            message=f"ATTENTION : Le paiement de {booking.customer_name} a été annulé APRÈS validation. Réservation du {date_str}. Action requise !",
+            priority=NotificationPriority.CRITICAL,
+            booking_id=booking.id,
+            metadata={
+                "customer_name": booking.customer_name,
+                "customer_email": booking.customer_email,
+                "service_name": service_name,
+                "start_datetime": booking.start_datetime.isoformat() if booking.start_datetime else None,
+                "start_datetime_formatted": date_str,
+                "reason": reason,
+                "amount": booking.amount_paid_cents / 100 if booking.amount_paid_cents else 0,
+                "practitioners": practitioners_names,
+                "stripe_payment_intent_id": booking.stripe_payment_intent_id
+            }
+        )
+    
+    @staticmethod
     def create_payment_pending_timeout_notification(db: Session, booking: Booking) -> Notification:
         """
         Créer une notification pour un paiement en attente trop longtemps

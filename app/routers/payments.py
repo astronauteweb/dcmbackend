@@ -368,6 +368,144 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
                 _send_email_safe(subject, html_body, text_body, recipients)
         
         return {"received": True}
+    
+    # 🚨 CAS CRITIQUE : Remboursement (charge.refunded)
+    # C'est le vrai cas de révocation après validation en production
+    if event["type"] == "charge.refunded":
+        charge = event["data"]["object"]
+        payment_intent_id = charge.get("payment_intent")
+        refund_reason = charge.get("refund_reason") or "Non spécifiée"
+        amount_refunded = charge.get("amount_refunded", 0)
+        
+        if not payment_intent_id:
+            return {"status": "ignored", "reason": "No payment_intent in charge"}
+        
+        # Chercher la réservation ou le bon cadeau associé
+        booking = db.query(Booking).filter(Booking.stripe_payment_intent_id == payment_intent_id).first()
+        voucher = db.query(GiftVoucher).filter(GiftVoucher.stripe_payment_intent_id == payment_intent_id).first()
+        
+        if booking:
+            # 🚨 CRITIQUE : Remboursement d'une réservation payée
+            was_paid = booking.payment_status == "paid"
+            
+            # Annuler la réservation et libérer le créneau
+            booking.payment_status = "refunded"
+            booking.status = BookingStatus.CANCELED
+            db.commit()
+            
+            # Créer notification CRITICAL
+            try:
+                if was_paid:
+                    NotificationService.create_payment_reversed_notification(
+                        db=db,
+                        booking=booking,
+                        reason=f"Remboursement Stripe: {refund_reason} ({amount_refunded/100:.2f}€)"
+                    )
+                    import logging
+                    logging.getLogger(__name__).critical(
+                        f"🚨 REMBOURSEMENT APRÈS VALIDATION - Booking #{booking.id} - "
+                        f"Montant: {amount_refunded/100:.2f}€ - Raison: {refund_reason}"
+                    )
+                else:
+                    NotificationService.create_booking_canceled_notification(
+                        db=db,
+                        booking=booking,
+                        reason=f"Remboursement: {refund_reason}"
+                    )
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).error(f"Erreur création notification remboursement: {e}")
+            
+            # Envoyer email au client
+            subject, html_body, text_body = email_templates.booking_payment_failed_email(booking)
+            _send_email_safe(subject, html_body, text_body, [booking.customer_email])
+            
+            # 🚨 ALERTE ADMIN : Email d'urgence pour remboursement après validation
+            if was_paid:
+                admin_subject = f"🚨 URGENT - Remboursement après validation - Réservation #{booking.id}"
+                service_name = booking.service.name if booking.service else "Service inconnu"
+                date_str = booking.start_datetime.strftime('%d/%m/%Y à %H:%M') if booking.start_datetime else "Date inconnue"
+                
+                admin_html = f"""
+                <div style="background: #fee2e2; border: 1px solid #dc2626; padding: 20px; border-radius: 8px; margin: 20px 0;">
+                    <h2 style="color: #dc2626; margin: 0 0 15px 0;">🚨 ALERTE CRITIQUE - REMBOURSEMENT</h2>
+                    <p><strong>Une réservation PAYÉE et CONFIRMÉE vient d'être remboursée !</strong></p>
+                    
+                    <div style="background: white; padding: 15px; border-radius: 4px; margin: 15px 0;">
+                        <h3 style="margin: 0 0 10px 0;">Détails de la réservation :</h3>
+                        <ul style="margin: 0; padding-left: 20px;">
+                            <li><strong>Réservation :</strong> #{booking.id}</li>
+                            <li><strong>Service :</strong> {service_name}</li>
+                            <li><strong>Client :</strong> {booking.customer_name} ({booking.customer_email})</li>
+                            <li><strong>Date/Heure :</strong> {date_str}</li>
+                            <li><strong>Montant remboursé :</strong> {amount_refunded/100:.2f}€</li>
+                            <li><strong>Raison :</strong> {refund_reason}</li>
+                            <li><strong>PaymentIntent :</strong> {payment_intent_id}</li>
+                        </ul>
+                    </div>
+                    
+                    <div style="background: #fef3c7; border: 1px solid #f59e0b; padding: 10px; border-radius: 4px; margin: 15px 0;">
+                        <p style="margin: 0;"><strong>⚠️ Actions requises :</strong></p>
+                        <ul style="margin: 5px 0 0 0; padding-left: 20px;">
+                            <li>Contacter le client pour comprendre la raison</li>
+                            <li>Vérifier si le créneau peut être re-proposé</li>
+                            <li>Analyser si c'est une contestation bancaire</li>
+                            <li>Le créneau a été automatiquement libéré</li>
+                        </ul>
+                    </div>
+                    
+                    <p style="margin: 15px 0 0 0; font-size: 12px; color: #666;">
+                        Notification automatique - Système DouxCeMoman
+                    </p>
+                </div>
+                """
+                
+                admin_text = f"""
+🚨 ALERTE CRITIQUE - REMBOURSEMENT
+
+Une réservation PAYÉE et CONFIRMÉE vient d'être remboursée !
+
+Détails :
+- Réservation : #{booking.id}
+- Service : {service_name}
+- Client : {booking.customer_name} ({booking.customer_email})
+- Date/Heure : {date_str}
+- Montant remboursé : {amount_refunded/100:.2f}€
+- Raison : {refund_reason}
+- PaymentIntent : {payment_intent_id}
+
+⚠️ Actions requises :
+- Contacter le client pour comprendre la raison
+- Vérifier si le créneau peut être re-proposé
+- Analyser si c'est une contestation bancaire
+- Le créneau a été automatiquement libéré
+
+Notification automatique - Système DouxCeMoman
+                """
+                
+                # Envoyer l'alerte admin
+                _send_email_safe(admin_subject, admin_html, admin_text, ["contact@douxcemoman.fr"])
+            
+            return {"received": True, "booking_id": booking.id, "status": "refunded"}
+        
+        elif voucher:
+            # Remboursement d'un bon cadeau
+            voucher.payment_status = "refunded"
+            voucher.status = GiftVoucherStatus.EXPIRED
+            db.commit()
+            
+            try:
+                NotificationService.create_voucher_payment_failed_notification(db, voucher)
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).error(f"Erreur création notification: {e}")
+            
+            subject, html_body, text_body = email_templates.voucher_payment_failed_email(voucher)
+            _send_email_safe(subject, html_body, text_body, [voucher.purchaser_email])
+            
+            return {"received": True, "voucher_id": voucher.id, "status": "refunded"}
+        
+        return {"status": "ignored", "reason": "No booking or voucher found"}
 
     return {"status": "ignored"}
 
@@ -383,28 +521,6 @@ async def payments_overview(
     include_stripe: bool = Query(False, description="Inclure statut Stripe en live (peut être lent)"),
     db: Session = Depends(get_db),
 ):
-    if p_type in ("all", "booking"):
-        bookings_q = db.query(Booking)
-        if status:
-            bookings_q = bookings_q.filter(Booking.payment_status == status)
-        total_bookings = bookings_q.count()
-        bookings = bookings_q.order_by(Booking.created_at.desc()).offset(offset).limit(limit).all()
-    else:
-        bookings = []
-        total_bookings = 0
-
-    if p_type in ("all", "voucher"):
-        vouchers_q = db.query(GiftVoucher)
-        if status:
-            vouchers_q = vouchers_q.filter(GiftVoucher.payment_status == status)
-        total_vouchers = vouchers_q.count()
-        vouchers = vouchers_q.order_by(GiftVoucher.created_at.desc()).offset(offset).limit(limit).all()
-    else:
-        vouchers = []
-        total_vouchers = 0
-
-    items: List[dict] = []
-
     # Helper to match search query
     def match_q(*values: Optional[str]) -> bool:
         if not q:
@@ -414,8 +530,39 @@ async def payments_overview(
             if v and test in str(v).lower():
                 return True
         return False
+    
+    # Récupérer TOUS les items pour le comptage total (sans limit/offset)
+    if p_type in ("all", "booking"):
+        bookings_q = db.query(Booking)
+        if status:
+            bookings_q = bookings_q.filter(Booking.payment_status == status)
+        total_bookings = bookings_q.count()
+        # Pour la pagination, récupérer tous les bookings si recherche, sinon utiliser limit/offset
+        if q:
+            all_bookings = bookings_q.order_by(Booking.created_at.desc()).all()
+        else:
+            all_bookings = bookings_q.order_by(Booking.created_at.desc()).offset(offset).limit(limit).all()
+    else:
+        all_bookings = []
+        total_bookings = 0
 
-    for b in bookings:
+    if p_type in ("all", "voucher"):
+        vouchers_q = db.query(GiftVoucher)
+        if status:
+            vouchers_q = vouchers_q.filter(GiftVoucher.payment_status == status)
+        total_vouchers = vouchers_q.count()
+        # Pour la pagination, récupérer tous les vouchers si recherche, sinon utiliser limit/offset
+        if q:
+            all_vouchers = vouchers_q.order_by(GiftVoucher.created_at.desc()).all()
+        else:
+            all_vouchers = vouchers_q.order_by(GiftVoucher.created_at.desc()).offset(offset).limit(limit).all()
+    else:
+        all_vouchers = []
+        total_vouchers = 0
+
+    items: List[dict] = []
+
+    for b in all_bookings:
         service_name = b.service.name if getattr(b, "service", None) else None
         item = {
             "id": f"booking-{b.id}",
@@ -444,7 +591,7 @@ async def payments_overview(
                     item.update({"stripe_error": str(e)})
             items.append(item)
 
-    for v in vouchers:
+    for v in all_vouchers:
         service_name = v.service.name if getattr(v, "service", None) else None
         buyer_name = ((v.purchaser_firstname or "").strip() + (" " + v.purchaser_name if v.purchaser_name else "")).strip() or None
         item = {
@@ -475,10 +622,17 @@ async def payments_overview(
                     item.update({"stripe_error": str(e)})
             items.append(item)
 
+    # Si recherche active, appliquer la pagination manuellement sur les items filtrés
+    if q:
+        total_filtered = len(items)
+        items = items[offset:offset + limit]
+    else:
+        total_filtered = total_bookings + total_vouchers
+
     return {
         "total_bookings": total_bookings,
         "total_vouchers": total_vouchers,
-        "count": len(items),
+        "count": total_filtered,
         "items": items,
     }
 
