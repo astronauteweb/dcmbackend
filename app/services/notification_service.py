@@ -90,16 +90,37 @@ class NotificationService:
         
         # Vérifier si la réservation utilise un bon cadeau
         has_voucher = booking.gift_voucher_id is not None
+
+        recipient_name = None
+        purchaser_name = None
+
+        if has_voucher:
+            # S'assurer que le bon cadeau est chargé
+            if not getattr(booking, "gift_voucher", None):
+                booking.gift_voucher = db.query(GiftVoucher).filter(GiftVoucher.id == booking.gift_voucher_id).first()
+
+            if booking.gift_voucher:
+                recipient_first = booking.gift_voucher.recipient_firstname or ""
+                recipient_last = booking.gift_voucher.recipient_lastname or ""
+                purchaser_first = booking.gift_voucher.purchaser_firstname or ""
+                purchaser_last = booking.gift_voucher.purchaser_name or ""
+
+                recipient_name = (recipient_first + " " + recipient_last).strip() or None
+                purchaser_name = (purchaser_first + " " + purchaser_last).strip() or None
+
+        display_customer_name = recipient_name or booking.customer_name
         
         return NotificationService.create_notification(
             db=db,
             type=NotificationType.NEW_BOOKING,
             title=f"Nouvelle réservation : {service_name}",
-            message=f"{booking.customer_name} a réservé {service_name}",
+            message=f"{display_customer_name} a réservé {service_name}",
             priority=NotificationPriority.MEDIUM,
             booking_id=booking.id,
             metadata={
-                "customer_name": booking.customer_name,
+                "customer_name": display_customer_name,
+                "voucher_recipient_name": recipient_name,
+                "voucher_purchaser_name": purchaser_name,
                 "customer_email": booking.customer_email,
                 "service_name": service_name,
                 "practitioners": practitioners_names,
