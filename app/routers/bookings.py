@@ -154,6 +154,10 @@ def create_booking(
             voucher_amount = use_result.get("amount_cents")
             if voucher_amount is not None:
                 new_booking.amount_paid_cents = voucher_amount
+            # Assigner le gift_voucher_id à la réservation
+            voucher = use_result.get("voucher")
+            if voucher:
+                new_booking.gift_voucher_id = voucher.id
             voucher_used = True
 
         # Assigner les praticiens
@@ -175,6 +179,13 @@ def create_booking(
         db.refresh(new_booking)
 
         if voucher_used:
+            # Créer une notification pour la réservation avec bon cadeau
+            try:
+                from app.services.notification_service import NotificationService
+                NotificationService.create_new_booking_notification(db, new_booking)
+            except Exception as e:
+                logger.error(f"Erreur création notification pour réservation avec bon cadeau: {e}")
+            
             try:
                 subject, html_body, text_body = email_templates.booking_payment_success_email(new_booking)
                 recipients = [addr for addr in [new_booking.customer_email] if addr]

@@ -11,6 +11,7 @@ from app.services.gift_voucher_service import GiftVoucherService
 from app.services.email_service import email_service, EmailServiceError, EmailAttachment
 from app.services import email_templates
 from app.services.voucher_pdf import generate_voucher_pdf
+from app.services.notification_service import NotificationService
 
 router = APIRouter(prefix="/payments", tags=["payments"])
 
@@ -225,6 +226,14 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
                 booking.amount_paid_cents = amount
                 booking.status = BookingStatus.CONFIRMED  # Confirmer la réservation
                 db.commit()
+                
+                # Créer une notification pour la nouvelle réservation
+                try:
+                    NotificationService.create_new_booking_notification(db, booking)
+                except Exception as e:
+                    import logging
+                    logging.getLogger(__name__).error(f"Erreur création notification: {e}")
+                
                 subject, html_body, text_body = email_templates.booking_payment_success_email(booking)
                 _send_email_safe(subject, html_body, text_body, [booking.customer_email])
         elif p_type == "voucher":
@@ -233,6 +242,14 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
                 voucher.payment_status = "paid"
                 voucher.status = GiftVoucherStatus.VALID
                 db.commit()
+                
+                # Créer une notification pour le nouveau bon cadeau
+                try:
+                    NotificationService.create_new_voucher_notification(db, voucher)
+                except Exception as e:
+                    import logging
+                    logging.getLogger(__name__).error(f"Erreur création notification bon cadeau: {e}")
+                
                 pdf_bytes = generate_voucher_pdf(voucher)
                 subject, html_body, text_body = email_templates.voucher_payment_success_email(voucher)
                 recipients = [voucher.purchaser_email]
@@ -256,6 +273,14 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
                 booking.payment_status = "failed"
                 booking.status = BookingStatus.CANCELED
                 db.commit()
+                
+                # Créer une notification pour le paiement échoué
+                try:
+                    NotificationService.create_payment_failed_notification(db, booking)
+                except Exception as e:
+                    import logging
+                    logging.getLogger(__name__).error(f"Erreur création notification: {e}")
+                
                 subject, html_body, text_body = email_templates.booking_payment_failed_email(booking)
                 _send_email_safe(subject, html_body, text_body, [booking.customer_email])
         elif p_type == "voucher":
@@ -264,9 +289,84 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
                 voucher.payment_status = "failed"
                 voucher.status = GiftVoucherStatus.EXPIRED
                 db.commit()
+                
+                # Créer une notification pour le bon cadeau échoué
+                try:
+                    NotificationService.create_voucher_payment_failed_notification(db, voucher)
+                except Exception as e:
+                    import logging
+                    logging.getLogger(__name__).error(f"Erreur création notification: {e}")
+                
                 subject, html_body, text_body = email_templates.voucher_payment_failed_email(voucher)
                 recipients = [voucher.purchaser_email]
                 _send_email_safe(subject, html_body, text_body, recipients)
+        return {"received": True}
+    
+    # ⚠️ CAS CRITIQUE : Paiement annulé (peut-être après validation)
+    if event["type"] == "payment_intent.canceled":
+        payment_intent = event["data"]["object"]
+        intent_id = payment_intent["id"]
+        metadata = payment_intent.get("metadata", {}) or {}
+        p_type = metadata.get("type")
+        cancellation_reason = payment_intent.get("cancellation_reason", "Non spécifiée")
+        
+        if p_type == "booking":
+            booking = db.query(Booking).filter(Booking.stripe_payment_intent_id == intent_id).first()
+            if booking:
+                # IMPORTANT : Détecter si le paiement était précédemment validé
+                was_paid = booking.payment_status == "paid"
+                
+                # Mettre à jour le statut
+                booking.payment_status = "canceled"
+                booking.status = BookingStatus.CANCELED
+                db.commit()
+                
+                # Créer la notification appropriée
+                try:
+                    if was_paid:
+                        # 🚨 CRITIQUE : Paiement annulé APRÈS validation
+                        NotificationService.create_payment_reversed_notification(
+                            db=db,
+                            booking=booking,
+                            reason=f"Stripe cancellation: {cancellation_reason}"
+                        )
+                        import logging
+                        logging.getLogger(__name__).critical(
+                            f"⚠️ PAIEMENT ANNULÉ APRÈS VALIDATION - Booking #{booking.id} - Raison: {cancellation_reason}"
+                        )
+                    else:
+                        # Paiement annulé avant validation (moins critique)
+                        NotificationService.create_booking_canceled_notification(
+                            db=db,
+                            booking=booking,
+                            reason=f"Paiement annulé par Stripe: {cancellation_reason}"
+                        )
+                except Exception as e:
+                    import logging
+                    logging.getLogger(__name__).error(f"Erreur création notification: {e}")
+                
+                # Envoyer email au client
+                subject, html_body, text_body = email_templates.booking_payment_failed_email(booking)
+                _send_email_safe(subject, html_body, text_body, [booking.customer_email])
+        
+        elif p_type == "voucher":
+            voucher = db.query(GiftVoucher).filter(GiftVoucher.stripe_payment_intent_id == intent_id).first()
+            if voucher:
+                voucher.payment_status = "canceled"
+                voucher.status = GiftVoucherStatus.EXPIRED
+                db.commit()
+                
+                # Notification pour bon cadeau annulé
+                try:
+                    NotificationService.create_voucher_payment_failed_notification(db, voucher)
+                except Exception as e:
+                    import logging
+                    logging.getLogger(__name__).error(f"Erreur création notification: {e}")
+                
+                subject, html_body, text_body = email_templates.voucher_payment_failed_email(voucher)
+                recipients = [voucher.purchaser_email]
+                _send_email_safe(subject, html_body, text_body, recipients)
+        
         return {"received": True}
 
     return {"status": "ignored"}

@@ -9,6 +9,7 @@ from app.models import Booking, Practitioner, Service, Room, Availability, Booki
 from app.schemas import BookingResponse, PractitionerInfo, ServiceInfo, AvailabilityOut, CreateAdminBookingRequest
 from app.services.auth_service import AuthService
 from app.services.room_service import RoomService
+from app.services.notification_service import NotificationService
 from app.booking_service import BookingService
 import logging
 
@@ -409,6 +410,17 @@ async def cancel_booking(
                 booking.notes = cancellation_note
         
         db.commit()
+        
+        # Créer une notification pour l'annulation
+        try:
+            cancellation_reason = f"Annulé par {current_user.practitioner.name}" + (f": {reason}" if reason else "")
+            NotificationService.create_booking_canceled_notification(
+                db=db,
+                booking=booking,
+                reason=cancellation_reason
+            )
+        except Exception as e:
+            logger.error(f"Erreur création notification annulation: {e}")
         
         # Log détaillé pour confirmer la libération du créneau
         logger.info(

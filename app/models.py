@@ -22,6 +22,19 @@ class StartupPeriodStatus(enum.Enum):
     ACTIVE = "active"      # Période de démarrage active (buffers 2h)
     INACTIVE = "inactive"  # Période normale (pas de buffers supplémentaires)
 
+class NotificationType(enum.Enum):
+    NEW_BOOKING = "new_booking"
+    PAYMENT_FAILED = "payment_failed"
+    PAYMENT_REVERSED = "payment_reversed"  # Paiement annulé après validation
+    BOOKING_CANCELED = "booking_canceled"
+    PAYMENT_PENDING_TIMEOUT = "payment_pending_timeout"
+
+class NotificationPriority(enum.Enum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    CRITICAL = "critical"
+
 class Practitioner(Base):
     __tablename__ = "practitioners"
     
@@ -325,3 +338,35 @@ class AuditLog(Base):
     
     # Relations
     user = relationship("PractitionerUser", back_populates="audit_logs")
+
+class Notification(Base):
+    """Notifications pour le backoffice"""
+    __tablename__ = "notifications"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    type = Column(Enum(NotificationType), nullable=False, index=True)
+    priority = Column(Enum(NotificationPriority), default=NotificationPriority.MEDIUM, nullable=False)
+    title = Column(String(255), nullable=False)
+    message = Column(Text, nullable=False)
+    
+    # Références optionnelles vers les entités concernées
+    booking_id = Column(Integer, ForeignKey("bookings.id"), nullable=True, index=True)
+    voucher_id = Column(Integer, ForeignKey("gift_vouchers.id"), nullable=True, index=True)
+    
+    # Métadonnées supplémentaires (JSON stringifié)
+    extra_data = Column(Text, nullable=True)
+    
+    # État de la notification
+    is_read = Column(Boolean, default=False, nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    read_at = Column(DateTime, nullable=True)
+    
+    # Relations
+    booking = relationship("Booking", foreign_keys=[booking_id])
+    voucher = relationship("GiftVoucher", foreign_keys=[voucher_id])
+    
+    def __str__(self) -> str:
+        return f"Notification #{self.id}: {self.title}"
+    
+    def __repr__(self) -> str:
+        return self.__str__()
