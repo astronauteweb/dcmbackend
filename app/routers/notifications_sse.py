@@ -13,11 +13,21 @@ from app.services.notification_service import NotificationService
 import asyncio
 import json
 from typing import AsyncGenerator
+import signal
 
 router = APIRouter(prefix="/backoffice/notifications", tags=["notifications-sse"])
 
 # Stockage des clients connectés
 connected_clients = set()
+
+# Flag pour arrêt gracieux
+shutdown_flag = False
+
+def signal_handler(signum, frame):
+    """Gestionnaire de signal pour arrêt gracieux"""
+    global shutdown_flag
+    shutdown_flag = True
+    print(f"Signal {signum} reçu, fermeture des connexions SSE...")
 
 
 async def event_generator(db: Session) -> AsyncGenerator[str, None]:
@@ -25,6 +35,7 @@ async def event_generator(db: Session) -> AsyncGenerator[str, None]:
     Générateur d'événements SSE pour les notifications
     
     Envoie le compteur de notifications non lues toutes les 5 secondes
+    Timeout après 1 heure d'inactivité pour libérer les ressources
     """
     try:
         # Ajouter ce client à la liste des connectés
@@ -35,8 +46,10 @@ async def event_generator(db: Session) -> AsyncGenerator[str, None]:
         yield f"data: {json.dumps({'type': 'connected', 'message': 'SSE connected'})}\n\n"
         
         last_count = -1
+        max_iterations = 720  # 1 heure (720 * 5 secondes)
+        iteration = 0
         
-        while True:
+        while iteration < max_iterations and not shutdown_flag:
             try:
                 # Récupérer le compteur actuel
                 current_count = NotificationService.get_unread_count(db)
@@ -53,6 +66,9 @@ async def event_generator(db: Session) -> AsyncGenerator[str, None]:
                 # Heartbeat pour maintenir la connexion
                 yield f": heartbeat\n\n"
                 
+                # Incrémenter le compteur
+                iteration += 1
+                
                 # Attendre 5 secondes avant la prochaine vérification
                 await asyncio.sleep(5)
                 
@@ -60,6 +76,13 @@ async def event_generator(db: Session) -> AsyncGenerator[str, None]:
                 print(f"Erreur dans event_generator: {e}")
                 yield f"data: {json.dumps({'type': 'error', 'message': str(e)})}\n\n"
                 await asyncio.sleep(5)
+                iteration += 1
+        
+        # Timeout atteint ou shutdown demandé
+        if shutdown_flag:
+            yield f"data: {json.dumps({'type': 'shutdown', 'message': 'Server shutting down'})}\n\n"
+        else:
+            yield f"data: {json.dumps({'type': 'timeout', 'message': 'Connection timeout, please reconnect'})}\n\n"
                 
     except asyncio.CancelledError:
         # Client déconnecté
