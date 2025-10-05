@@ -220,8 +220,8 @@ async def get_booking_detail(
         
         if not booking:
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Booking not found or access denied"
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Vous ne pouvez consulter que vos propres réservations. Cette réservation n'est pas assignée à votre compte praticien."
             )
         
         # Log de l'action
@@ -313,8 +313,8 @@ async def update_booking_notes(
         
         if not booking:
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Booking not found or access denied"
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Vous ne pouvez modifier que vos propres réservations. Cette réservation n'est pas assignée à votre compte praticien."
             )
         
         # Sauvegarder l'ancienne valeur pour l'audit
@@ -381,8 +381,8 @@ async def cancel_booking(
         
         if not booking:
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Booking not found or access denied"
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Vous ne pouvez annuler que vos propres réservations. Cette réservation n'est pas assignée à votre compte praticien."
             )
         
         # Vérifier que la réservation n'est pas déjà annulée

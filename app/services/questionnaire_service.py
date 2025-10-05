@@ -7,7 +7,7 @@ from typing import Dict, List, Optional
 from datetime import datetime
 from sqlalchemy.orm import Session
 
-from app.models import QuestionnaireResponse, QuestionnaireType, Booking, Service
+from app.models import QuestionnaireType, Booking, Service
 
 
 class QuestionnaireService:
@@ -311,105 +311,73 @@ class QuestionnaireService:
             "responses_provided": len(responses)
         }
     
-    def save_questionnaire_response(
+    def validate_and_update_booking(
         self,
         booking_id: int,
         questionnaire_type: QuestionnaireType,
         responses: Dict[str, bool]
-    ) -> QuestionnaireResponse:
+    ) -> Dict:
         """
-        Sauvegarde une réponse de questionnaire
+        Valide les réponses du questionnaire et met à jour le statut de la réservation
+        RGPD-compliant: Ne stocke PAS les réponses détaillées, uniquement le résultat de validation
         
         Args:
             booking_id: ID de la réservation
             questionnaire_type: Type de questionnaire
-            responses: Réponses du questionnaire
+            responses: Réponses du questionnaire (non sauvegardées)
             
         Returns:
-            La réponse sauvegardée
+            Dictionnaire avec le résultat de validation
         """
-        # Évaluer les réponses
+        # Évaluer les réponses (sans les sauvegarder)
         evaluation = self.evaluate_responses(questionnaire_type, responses)
         
         if "error" in evaluation:
             raise ValueError(evaluation["error"])
         
-        # Vérifier si une réponse existe déjà
-        existing = self.db.query(QuestionnaireResponse).filter(
-            QuestionnaireResponse.booking_id == booking_id,
-            QuestionnaireResponse.questionnaire_type == questionnaire_type
-        ).first()
+        # Récupérer la réservation
+        booking = self.db.query(Booking).filter(Booking.id == booking_id).first()
         
-        if existing:
-            # Mettre à jour
-            existing.responses = json.dumps(responses)
-            existing.is_eligible = evaluation["eligible"]
-            existing.created_at = datetime.now()
-            response_obj = existing
-        else:
-            # Créer nouveau
-            response_obj = QuestionnaireResponse(
-                booking_id=booking_id,
-                questionnaire_type=questionnaire_type,
-                responses=json.dumps(responses),
-                is_eligible=evaluation["eligible"],
-                created_at=datetime.now()
-            )
-            self.db.add(response_obj)
+        if not booking:
+            raise ValueError(f"Réservation {booking_id} non trouvée")
+        
+        # Mettre à jour uniquement le flag de validation (RGPD-compliant)
+        booking.questionnaire_validated = evaluation["eligible"]
         
         self.db.commit()
-        self.db.refresh(response_obj)
-        
-        return response_obj
-    
-    def get_questionnaire_response(self, booking_id: int) -> Optional[QuestionnaireResponse]:
-        """
-        Récupère la réponse de questionnaire pour une réservation
-        
-        Args:
-            booking_id: ID de la réservation
-            
-        Returns:
-            La réponse ou None si pas trouvée
-        """
-        return self.db.query(QuestionnaireResponse).filter(
-            QuestionnaireResponse.booking_id == booking_id
-        ).first()
-    
-    def get_questionnaire_response_details(self, booking_id: int) -> Optional[Dict]:
-        """
-        Récupère les détails complets d'une réponse de questionnaire
-        
-        Args:
-            booking_id: ID de la réservation
-            
-        Returns:
-            Dictionnaire avec les détails ou None
-        """
-        response = self.get_questionnaire_response(booking_id)
-        
-        if not response:
-            return None
-        
-        # Parser les réponses JSON
-        responses = json.loads(response.responses)
-        
-        # Récupérer le questionnaire original
-        questionnaire = self.QUESTIONNAIRES.get(response.questionnaire_type)
-        
-        # Évaluer à nouveau pour avoir les détails
-        evaluation = self.evaluate_responses(response.questionnaire_type, responses)
+        self.db.refresh(booking)
         
         return {
-            "id": response.id,
-            "booking_id": response.booking_id,
-            "questionnaire_type": response.questionnaire_type.value,
-            "questionnaire_title": questionnaire["title"] if questionnaire else "Questionnaire inconnu",
-            "responses": responses,
-            "is_eligible": response.is_eligible,
-            "created_at": response.created_at.isoformat(),
+            "booking_id": booking_id,
+            "is_eligible": evaluation["eligible"],
+            "contraindications_count": len(evaluation["contraindications"]),
             "evaluation": evaluation
         }
+    
+    def get_booking_validation_status(self, booking_id: int) -> Optional[Dict]:
+        """
+        Récupère le statut de validation du questionnaire pour une réservation
+        RGPD-compliant: Retourne uniquement le flag de validation, pas les réponses
+        
+        Args:
+            booking_id: ID de la réservation
+            
+        Returns:
+            Dictionnaire avec le statut ou None
+        """
+        booking = self.db.query(Booking).filter(Booking.id == booking_id).first()
+        
+        if not booking:
+            return None
+        
+        return {
+            "booking_id": booking_id,
+            "questionnaire_validated": booking.questionnaire_validated,
+            "is_eligible": booking.questionnaire_validated if booking.questionnaire_validated is not None else None
+        }
+    
+    # DEPRECATED: Méthode supprimée pour conformité RGPD
+    # Les réponses détaillées ne sont plus stockées
     
     def get_all_questionnaire_types(self) -> List[Dict]:
         """

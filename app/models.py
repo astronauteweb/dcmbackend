@@ -206,18 +206,9 @@ class QuestionnaireType(enum.Enum):
     SPA_BABY = "spa_baby"                    # Spa bébé
     WRAPPED_BATH = "wrapped_bath"            # Bain enveloppé
 
-class QuestionnaireResponse(Base):
-    __tablename__ = "questionnaire_responses"
-    
-    id = Column(Integer, primary_key=True, index=True)
-    booking_id = Column(Integer, ForeignKey("bookings.id"), nullable=False)
-    questionnaire_type = Column(Enum(QuestionnaireType), nullable=False)
-    responses = Column(Text, nullable=False)  # JSON avec les réponses
-    is_eligible = Column(Boolean, nullable=False)  # Résultat de l'évaluation
-    created_at = Column(DateTime, nullable=False)
-    
-    # Relations
-    booking = relationship("Booking", back_populates="questionnaire_response")
+# RGPD: La table QuestionnaireResponse a été supprimée
+# Les réponses détaillées aux questionnaires ne sont plus stockées
+# Seul le flag questionnaire_validated sur Booking est conservé
 
 class Booking(Base):
     __tablename__ = "bookings"
@@ -241,6 +232,9 @@ class Booking(Base):
     payment_status = Column(String, nullable=False, default="pending")  # pending, paid, failed
     amount_paid_cents = Column(Integer, nullable=True)  # Montant payé en centimes
     
+    # Questionnaire (RGPD-compliant: stocke uniquement la validation, pas les réponses)
+    questionnaire_validated = Column(Boolean, nullable=True)  # True=éligible, False=contre-indications, None=non requis
+    
     # Métadonnées
     created_at = Column(DateTime, nullable=False)
     hold_expires_at = Column(DateTime, nullable=True)  # Pour les holds temporaires
@@ -251,7 +245,6 @@ class Booking(Base):
     practitioners = relationship("Practitioner", secondary="booking_practitioners", back_populates="bookings")
     gift_voucher = relationship("GiftVoucher", foreign_keys="[Booking.gift_voucher_id]")
     used_gift_voucher = relationship("GiftVoucher", back_populates="booking", foreign_keys="[GiftVoucher.booking_id]")
-    questionnaire_response = relationship("QuestionnaireResponse", back_populates="booking", uselist=False)
 
     def __str__(self) -> str:
         try:
