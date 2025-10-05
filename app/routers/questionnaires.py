@@ -150,6 +150,7 @@ def submit_questionnaire_response(
 ):
     """
     Soumet une réponse de questionnaire
+    RGPD-compliant: Valide les réponses sans les stocker
     """
     print(f"🔍 DEBUG: Received questionnaire submission: {response_data}")
     questionnaire_service = QuestionnaireService(db)
@@ -164,7 +165,8 @@ def submit_questionnaire_response(
         )
     
     try:
-        response = questionnaire_service.save_questionnaire_response(
+        # Valider et mettre à jour la réservation (sans stocker les réponses détaillées)
+        result = questionnaire_service.validate_and_update_booking(
             response_data.booking_id,
             questionnaire_type,
             response_data.responses
@@ -172,18 +174,18 @@ def submit_questionnaire_response(
         
         return {
             "success": True,
-            "response_id": response.id,
-            "booking_id": response.booking_id,
-            "questionnaire_type": response.questionnaire_type.value,
-            "is_eligible": response.is_eligible,
-            "created_at": response.created_at.isoformat(),
-            "message": "Éligible pour le service" if response.is_eligible else "Non éligible - contre-indications détectées"
+            "booking_id": result["booking_id"],
+            "questionnaire_type": questionnaire_type.value,
+            "is_eligible": result["is_eligible"],
+            "contraindications_count": result["contraindications_count"],
+            "message": "Éligible pour le service" if result["is_eligible"] else "Non éligible - contre-indications détectées",
+            "note": "Conformément au RGPD, les réponses détaillées ne sont pas conservées"
         }
         
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Erreur lors de la sauvegarde: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Erreur lors de la validation: {str(e)}")
 
 
 @router.get("/response/{booking_id}")
@@ -192,58 +194,86 @@ def get_questionnaire_response(
     db: Session = Depends(get_db)
 ):
     """
-    Récupère la réponse de questionnaire pour une réservation
+    Récupère le statut de validation du questionnaire pour une réservation
+    RGPD-compliant: Retourne uniquement le statut, pas les réponses détaillées
     """
     questionnaire_service = QuestionnaireService(db)
-    response = questionnaire_service.get_questionnaire_response(booking_id)
+    status = questionnaire_service.get_booking_validation_status(booking_id)
     
-    if not response:
+    if not status:
         raise HTTPException(
             status_code=404, 
-            detail="Aucune réponse de questionnaire trouvée pour cette réservation"
+            detail="Réservation non trouvée"
         )
     
     return {
-        "id": response.id,
-        "booking_id": response.booking_id,
-        "questionnaire_type": response.questionnaire_type.value,
-        "is_eligible": response.is_eligible,
-        "created_at": response.created_at.isoformat()
+        "booking_id": status["booking_id"],
+        "questionnaire_validated": status["questionnaire_validated"],
+        "is_eligible": status["is_eligible"],
+        "note": "Conformément au RGPD, les réponses détaillées ne sont pas conservées"
     }
 
 
-@router.get("/response/{booking_id}/details", response_model=QuestionnaireResponseDetails)
+@router.get("/response/{booking_id}/details")
 def get_questionnaire_response_details(
     booking_id: int,
     db: Session = Depends(get_db)
 ):
     """
-    Récupère les détails complets d'une réponse de questionnaire
+    DEPRECATED: Endpoint supprimé pour conformité RGPD
+    Les réponses détaillées ne sont plus stockées
     """
-    questionnaire_service = QuestionnaireService(db)
-    details = questionnaire_service.get_questionnaire_response_details(booking_id)
-    
-    if not details:
-        raise HTTPException(
-            status_code=404, 
-            detail="Aucune réponse de questionnaire trouvée pour cette réservation"
-        )
-    
-    return QuestionnaireResponseDetails(**details)
+    raise HTTPException(
+        status_code=410,
+        detail="Cet endpoint a été supprimé pour conformité RGPD. Les réponses détaillées aux questionnaires ne sont plus conservées. Utilisez /response/{booking_id} pour obtenir le statut de validation."
+    )
 
 
-@router.get("/validate-booking/{booking_id}", response_model=BookingEligibilityCheck)
+@router.get("/validate-booking/{booking_id}")
 def validate_booking_eligibility(
     booking_id: int,
     db: Session = Depends(get_db)
 ):
     """
     Valide l'éligibilité d'une réservation basée sur le questionnaire
+    RGPD-compliant: Utilise uniquement le flag de validation
     """
     questionnaire_service = QuestionnaireService(db)
-    validation = questionnaire_service.validate_booking_eligibility(booking_id)
     
-    return BookingEligibilityCheck(**validation)
+    # Récupérer la réservation
+    from app.models import Booking
+    booking = db.query(Booking).filter(Booking.id == booking_id).first()
+    
+    if not booking:
+        raise HTTPException(status_code=404, detail="Réservation non trouvée")
+    
+    # Vérifier si un questionnaire est requis
+    service = booking.service
+    questionnaire_required = questionnaire_service.get_questionnaire_by_service_id(service.id) is not None
+    
+    if not questionnaire_required:
+        return {
+            "valid": True,
+            "questionnaire_required": False,
+            "message": "Aucun questionnaire requis pour ce service"
+        }
+    
+    # Vérifier si le questionnaire a été validé
+    if booking.questionnaire_validated is None:
+        return {
+            "valid": False,
+            "questionnaire_required": True,
+            "questionnaire_completed": False,
+            "message": "Questionnaire requis non rempli"
+        }
+    
+    return {
+        "valid": booking.questionnaire_validated,
+        "questionnaire_required": True,
+        "questionnaire_completed": True,
+        "eligible": booking.questionnaire_validated,
+        "message": "Éligible pour le service" if booking.questionnaire_validated else "Non éligible - contre-indications détectées"
+    }
 
 
 @router.post("/evaluate")

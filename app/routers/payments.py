@@ -334,13 +334,7 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
                         logging.getLogger(__name__).critical(
                             f"⚠️ PAIEMENT ANNULÉ APRÈS VALIDATION - Booking #{booking.id} - Raison: {cancellation_reason}"
                         )
-                    else:
-                        # Paiement annulé avant validation (moins critique)
-                        NotificationService.create_booking_canceled_notification(
-                            db=db,
-                            booking=booking,
-                            reason=f"Paiement annulé par Stripe: {cancellation_reason}"
-                        )
+                    # else: Pas de notification si annulé avant validation (comportement normal - utilisateur a quitté la page)
                 except Exception as e:
                     import logging
                     logging.getLogger(__name__).error(f"Erreur création notification: {e}")
